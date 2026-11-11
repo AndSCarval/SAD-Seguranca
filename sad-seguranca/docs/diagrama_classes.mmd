@@ -1,0 +1,231 @@
+classDiagram
+    direction TB
+    %% Diagrama de Classes - SAD-Segurança (Mermaid)
+
+    class BusinessCriticality {
+        <<enumeration>>
+        BAIXA
+        MEDIA
+        ALTA
+        VITAL
+    }
+
+    class DataSensitivity {
+        <<enumeration>>
+        PUBLICO
+        INTERNO
+        CONFIDENCIAL
+        RESTRITO_LGPD
+    }
+
+    class PriorityLevel {
+        <<enumeration>>
+        P1
+        P2
+        P3
+        P4
+    }
+
+    class RuleSeverity {
+        <<enumeration>>
+        CRITICAL
+        WARNING
+        INFO
+    }
+
+    class UserRole {
+        <<enumeration>>
+        CISO
+        RISK_ANALYST
+        AUDITOR
+        SECURITY_OPERATOR
+    }
+
+    class ApplicationRisk {
+        +string id
+        +string name
+        +string category
+        +string description
+        +number criticalVulnerabilities
+        +number totalVulnerabilities
+        +BusinessCriticality businessCriticality
+        +boolean internetExposed
+        +number incidentHistory
+        +number userCount
+        +number daysSinceLastAudit
+        +DataSensitivity dataSensitivity
+        +number rpiScore
+        +number clusterId
+        +string clusterName
+        +string clusterColor
+        +PriorityLevel priorityLevel
+        +string priorityLabel
+        +TriggeredRule[] triggeredRules
+        +string[] keyFactors
+        +string[] recommendedActions
+        +boolean isSimulated
+        +number originalRpiScore
+        +PriorityLevel originalPriority
+    }
+
+    class TriggeredRule {
+        +string code
+        +string title
+        +string description
+        +string impact
+        +RuleSeverity severity
+    }
+
+    class CriteriaWeights {
+        +number criticalVulnerabilities
+        +number businessCriticality
+        +number dataSensitivity
+        +number internetExposed
+        +number totalVulnerabilities
+        +number incidentHistory
+        +number daysSinceLastAudit
+        +number userCount
+    }
+
+    class StatisticalSummary {
+        +number totalApplications
+        +number criticalVulnerabilitiesMean
+        +number criticalVulnerabilitiesMedian
+        +number criticalVulnerabilitiesStdDev
+        +number totalVulnerabilitiesMean
+        +number rpiMean
+        +number rpiMedian
+        +number rpiStdDev
+        +number internetExposedCount
+        +number auditDeficitDaysMean
+        +Map priorityDistribution
+        +Map clusterDistribution
+    }
+
+    class ClusterProfile {
+        +number id
+        +string name
+        +string code
+        +string description
+        +string color
+        +number appCount
+        +CentroidVector centroid
+        +string[] characteristics
+        +string recommendedPosture
+    }
+
+    class UserProfile {
+        +string id
+        +string name
+        +string email
+        +UserRole role
+        +string roleTitle
+        +string organization
+        +string avatarInitials
+    }
+
+    class AuthSession {
+        +string token
+        +UserProfile user
+        +string authenticatedAt
+        +string expiresAt
+        +boolean isSimulatedAuth
+    }
+
+    class ApplicationDataService {
+        -ApplicationRisk[] defaultApplications
+        +Observable applications$
+        +Observable centroids$
+        +Observable clusterProfiles$
+        +Observable summary$
+        +initializePortfolio() void
+        +getApplications() ApplicationRisk[]
+        +getApplicationById(id) ApplicationRisk
+        +getCentroids() number[][]
+        +getClusterProfiles() ClusterProfile[]
+        +getSummary() StatisticalSummary
+        +simulateApplication(draftApp) ApplicationRisk
+        +updateApplication(updatedApp) void
+        +resetToDefaults() void
+    }
+
+    class AnalyticsEngineService {
+        +extractFeatureVector(app) number[]
+        +mapBusinessCriticality(crit) number
+        +mapDataSensitivity(sens) number
+        +runKMeans(applications, k, maxIter) KMeansResult
+        +assignSingleApplicationToCluster(app, centroids) number
+        +getClusterProfiles(apps, centroids) ClusterProfile[]
+        +calculateStatisticalSummary(apps) StatisticalSummary
+        +calculateMean(numbers) number
+        +calculateMedian(numbers) number
+        +calculateStdDev(numbers, mean) number
+    }
+
+    class RulesEngineService {
+        +evaluateRules(app) RuleEvaluationResult
+        +applyRuleAdjustments(calculatedPriority, eval) PriorityLevel
+    }
+
+    class DecisionSupportService {
+        +CriteriaWeights defaultWeights
+        +evaluateApplication(app, centroids, weights) ApplicationRisk
+        +calculateRpiScore(app, weights) number
+        +determinePriorityFromScore(score) PriorityLevel
+        +getPriorityLabel(priority) string
+    }
+
+    class AuthService {
+        +UserProfile[] mockPersonas
+        +Observable session$
+        +loginWithPersona(persona) void
+        +login(email, password) boolean
+        +logout() void
+        +isAuthenticated() boolean
+        +getCurrentUser() UserProfile
+    }
+
+    class DashboardComponent {
+        +ApplicationRisk[] applications
+        +searchQuery string
+        +selectedPriorityFilter string
+        +toggleCentroids() void
+        +simulateApp(app) void
+        +viewDossier(app) void
+    }
+
+    class SimulationComponent {
+        +ApplicationRisk baselineApp
+        +ApplicationRisk simulatedApp
+        +number scoreDelta
+        +recalculate() void
+        +applyPreset(preset) void
+        +applyScenarioToPortfolio() void
+    }
+
+    class ReportsComponent {
+        +ApplicationRisk currentApp
+        +boolean showWeightsTable
+        +toggleWeightsTable() void
+        +printReport() void
+    }
+
+    %% Relacionamentos
+    ApplicationRisk o-- TriggeredRule : contém
+    ApplicationRisk --> BusinessCriticality : criticidade
+    ApplicationRisk --> DataSensitivity : sensibilidade
+    ApplicationRisk --> PriorityLevel : prioridade
+    TriggeredRule --> RuleSeverity : severidade
+    AuthSession *-- UserProfile : armazena
+    UserProfile --> UserRole : perfil
+
+    DecisionSupportService --> AnalyticsEngineService : normalização & centróides
+    DecisionSupportService --> RulesEngineService : guardrails
+    DecisionSupportService --> CriteriaWeights : matriz de pesos
+    ApplicationDataService --> AnalyticsEngineService : executa K-Means
+    ApplicationDataService --> DecisionSupportService : síntese decisória
+    ApplicationDataService o-- ApplicationRisk : gerencia carteira
+
+    DashboardComponent --> ApplicationDataService : consome
+    SimulationComponent --> ApplicationDataService : simula & salva
+    ReportsComponent --> ApplicationDataService : consulta

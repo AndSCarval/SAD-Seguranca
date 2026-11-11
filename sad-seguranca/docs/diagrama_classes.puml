@@ -1,0 +1,387 @@
+@startuml diagrama_classes
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam handwritten false
+skinparam monochrome false
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam roundCorner 6
+
+skinparam package {
+  BackgroundColor #F8FAFC
+  BorderColor #64748B
+  BorderThickness 1.2
+  FontColor #0F172A
+  FontStyle bold
+}
+
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  BorderThickness 1.2
+  FontColor #0F172A
+  HeaderBackgroundColor #EFF6FF
+  ArrowColor #475569
+  ArrowThickness 1.2
+}
+
+skinparam enum {
+  BackgroundColor #FFFFFF
+  BorderColor #059669
+  HeaderBackgroundColor #ECFDF5
+  FontColor #0F172A
+}
+
+skinparam note {
+  BackgroundColor #FEF3C7
+  BorderColor #D97706
+  FontColor #78350F
+  FontSize 10
+}
+
+title <b>Diagrama de Classes - SAD-Segurança</b>\n<size:10>Arquitetura de Entidades, Serviços Decisórios e Componentes de Interface</size>
+
+' ============================================================
+' PACOTE 1: MODELOS DE DOMÍNIO (CORE / MODELS)
+' ============================================================
+package "Core :: Models (Entidades e Tipos de Domínio)" as PkgModels {
+
+  enum BusinessCriticality <<Enumeration>> {
+    BAIXA
+    MEDIA
+    ALTA
+    VITAL
+  }
+
+  enum DataSensitivity <<Enumeration>> {
+    PUBLICO
+    INTERNO
+    CONFIDENCIAL
+    RESTRITO_LGPD
+  }
+
+  enum PriorityLevel <<Enumeration>> {
+    P1 : Crítica (Imediata)
+    P2 : Alta (Ciclo Atual)
+    P3 : Média (Backlog)
+    P4 : Baixa (Monitoramento)
+  }
+
+  enum RuleSeverity <<Enumeration>> {
+    CRITICAL
+    WARNING
+    INFO
+  }
+
+  enum UserRole <<Enumeration>> {
+    CISO
+    RISK_ANALYST
+    AUDITOR
+    SECURITY_OPERATOR
+  }
+
+  class TriggeredRule {
+    +code : string
+    +title : string
+    +description : string
+    +impact : string
+    +severity : RuleSeverity
+  }
+
+  class CriteriaWeights {
+    +criticalVulnerabilities : number
+    +businessCriticality : number
+    +dataSensitivity : number
+    +internetExposed : number
+    +totalVulnerabilities : number
+    +incidentHistory : number
+    +daysSinceLastAudit : number
+    +userCount : number
+  }
+
+  class ApplicationRisk {
+    +id : string
+    +name : string
+    +category : string
+    +description : string
+    +criticalVulnerabilities : number
+    +totalVulnerabilities : number
+    +businessCriticality : BusinessCriticality
+    +internetExposed : boolean
+    +incidentHistory : number
+    +userCount : number
+    +daysSinceLastAudit : number
+    +dataSensitivity : DataSensitivity
+    +rpiScore : number
+    +clusterId : number
+    +clusterName : string
+    +clusterColor : string
+    +priorityLevel : PriorityLevel
+    +priorityLabel : string
+    +triggeredRules : TriggeredRule[*]
+    +keyFactors : string[*]
+    +recommendedActions : string[*]
+    +isSimulated : boolean
+    +originalRpiScore : number
+    +originalPriority : PriorityLevel
+  }
+
+  class StatisticalSummary {
+    +totalApplications : number
+    +criticalVulnerabilitiesMean : number
+    +criticalVulnerabilitiesMedian : number
+    +criticalVulnerabilitiesStdDev : number
+    +criticalVulnerabilitiesMax : number
+    +totalVulnerabilitiesMean : number
+    +rpiMean : number
+    +rpiMedian : number
+    +rpiStdDev : number
+    +rpiMin : number
+    +rpiMax : number
+    +internetExposedCount : number
+    +internetExposedPercentage : number
+    +auditDeficitDaysMean : number
+    +highDataSensitivityCount : number
+    +priorityDistribution : Map<PriorityLevel, number>
+    +clusterDistribution : Map<number, number>
+  }
+
+  class ClusterProfile {
+    +id : number
+    +name : string
+    +code : string
+    +description : string
+    +color : string
+    +bgColor : string
+    +borderColor : string
+    +appCount : number
+    +centroid : CentroidVector
+    +characteristics : string[*]
+    +recommendedPosture : string
+  }
+
+  class UserProfile {
+    +id : string
+    +name : string
+    +email : string
+    +role : UserRole
+    +roleTitle : string
+    +organization : string
+    +department : string
+    +avatarInitials : string
+  }
+
+  class AuthSession {
+    +token : string
+    +user : UserProfile
+    +authenticatedAt : string
+    +expiresAt : string
+    +isSimulatedAuth : boolean
+  }
+}
+
+' Relacionamentos nos Modelos
+ApplicationRisk o-- "0..*" TriggeredRule : contém
+ApplicationRisk --> BusinessCriticality : possui
+ApplicationRisk --> DataSensitivity : possui
+ApplicationRisk --> PriorityLevel : classificado em
+TriggeredRule --> RuleSeverity : severidade
+AuthSession *-- UserProfile : armazena
+UserProfile --> UserRole : possui função
+
+' ============================================================
+' PACOTE 2: SERVIÇOS DO SAD (CORE / SERVICES)
+' ============================================================
+package "Core :: Services (Camada de Negócio e Suporte à Decisão)" as PkgServices {
+
+  class AuthService <<Injectable>> {
+    +mockPersonas : UserProfile[*]
+    -sessionSubject : BehaviorSubject<AuthSession>
+    +session$ : Observable<AuthSession>
+    -STORAGE_KEY : string
+    +loginWithPersona(persona: UserProfile) : void
+    +login(email: string, password?: string) : boolean
+    +logout() : void
+    +isAuthenticated() : boolean
+    +getCurrentUser() : UserProfile
+    -restoreSession() : void
+  }
+
+  class AnalyticsEngineService <<Injectable>> {
+    -clusterDefinitions : ClusterProfile[*]
+    +extractFeatureVector(app: ApplicationRisk) : number[4]
+    +mapBusinessCriticality(crit: BusinessCriticality) : number
+    +mapDataSensitivity(sens: DataSensitivity) : number
+    +runKMeans(applications: ApplicationRisk[*], k: number, maxIterations: number) : KMeansResult
+    +assignSingleApplicationToCluster(app: ApplicationRisk, centroids: number[][]) : number
+    +getClusterProfiles(apps: ApplicationRisk[*], centroids: number[][]) : ClusterProfile[*]
+    +calculateStatisticalSummary(apps: ApplicationRisk[*]) : StatisticalSummary
+    +calculateMean(numbers: number[*]) : number
+    +calculateMedian(numbers: number[*]) : number
+    +calculateStdDev(numbers: number[*], mean: number) : number
+    -euclideanDistance(vecA: number[*], vecB: number[*]) : number
+  }
+
+  class RulesEngineService <<Injectable>> {
+    +evaluateRules(app: ApplicationRisk) : RuleEvaluationResult
+    +applyRuleAdjustments(calculatedPriority: PriorityLevel, ruleEvaluation: RuleEvaluationResult) : PriorityLevel
+    -evaluateR1HardStopLGPD(app: ApplicationRisk) : TriggeredRule
+    -evaluateR2AuditDrift(app: ApplicationRisk) : TriggeredRule
+    -evaluateR3LowImpactCap(app: ApplicationRisk) : TriggeredRule
+    -evaluateR4TechDebt(app: ApplicationRisk) : TriggeredRule
+  }
+
+  class DecisionSupportService <<Injectable>> {
+    +defaultWeights : CriteriaWeights
+    +evaluateApplication(app: ApplicationRisk, centroids?: number[][], weights?: CriteriaWeights) : ApplicationRisk
+    +calculateRpiScore(app: ApplicationRisk, weights: CriteriaWeights) : number
+    +determinePriorityFromScore(score: number) : PriorityLevel
+    +getPriorityLabel(priority: PriorityLevel) : string
+    -normalizeUserCount(users: number) : number
+    -extractKeyFactors(app: ApplicationRisk, rules: TriggeredRule[*]) : string[*]
+    -generateRecommendedActions(app: ApplicationRisk, priority: PriorityLevel, rules: TriggeredRule[*]) : string[*]
+  }
+
+  class ApplicationDataService <<Injectable>> {
+    -defaultApplications : ApplicationRisk[*]
+    -applicationsSubject : BehaviorSubject<ApplicationRisk[*]>
+    -centroidsSubject : BehaviorSubject<number[][]>
+    -clusterProfilesSubject : BehaviorSubject<ClusterProfile[*]>
+    -summarySubject : BehaviorSubject<StatisticalSummary>
+    +applications$ : Observable<ApplicationRisk[*]>
+    +centroids$ : Observable<number[][]>
+    +clusterProfiles$ : Observable<ClusterProfile[*]>
+    +summary$ : Observable<StatisticalSummary>
+    +initializePortfolio() : void
+    +getApplications() : ApplicationRisk[*]
+    +getApplicationById(id: string) : ApplicationRisk
+    +getCentroids() : number[][]
+    +getClusterProfiles() : ClusterProfile[*]
+    +getSummary() : StatisticalSummary
+    +simulateApplication(draftApp: ApplicationRisk) : ApplicationRisk
+    +updateApplication(updatedApp: ApplicationRisk) : void
+    +resetToDefaults() : void
+    -updateAggregates(apps: ApplicationRisk[*], centroids: number[][]) : void
+  }
+
+  class AuthGuard <<Functional Guard>> {
+    +canActivate(route, state) : boolean
+  }
+}
+
+' Relacionamentos nos Serviços
+DecisionSupportService --> AnalyticsEngineService : consulta normalização e clusters
+DecisionSupportService --> RulesEngineService : avalia salvaguardas
+DecisionSupportService --> CriteriaWeights : utiliza matriz de pesos
+ApplicationDataService --> AnalyticsEngineService : executa K-Means e agregações
+ApplicationDataService --> DecisionSupportService : executa síntese multicritério
+ApplicationDataService o-- "0..*" ApplicationRisk : gerencia carteira reativa
+AuthGuard --> AuthService : valida sessão ativa
+
+' ============================================================
+' PACOTE 3: APRESENTAÇÃO (FEATURES & SHARED COMPONENTS)
+' ============================================================
+package "Presentation :: Components (Interface com Usuário)" as PkgPresentation {
+
+  class LoginComponent <<Component>> {
+    +mockPersonas : UserProfile[*]
+    +selectedPersona : UserProfile
+    +email : string
+    +password : string
+    +errorMessage : string
+    +selectPersona(persona: UserProfile) : void
+    +onLogin() : void
+  }
+
+  class DashboardComponent <<Component>> {
+    +applications : ApplicationRisk[*]
+    +summary$ : Observable<StatisticalSummary>
+    +clusterProfiles$ : Observable<ClusterProfile[*]>
+    +searchQuery : string
+    +selectedPriorityFilter : string
+    +showCentroids : boolean
+    +filteredApplications : ApplicationRisk[*]
+    +toggleCentroids() : void
+    +simulateApp(app: ApplicationRisk) : void
+    +viewDossier(app: ApplicationRisk) : void
+  }
+
+  class SimulationComponent <<Component>> {
+    +applications : ApplicationRisk[*]
+    +selectedAppId : string
+    +baselineApp : ApplicationRisk
+    +simulatedApp : ApplicationRisk
+    +showSecondary : boolean
+    +scoreDelta : number
+    +loadApplication() : void
+    +recalculate() : void
+    +applyPreset(preset: string) : void
+    +applyScenarioToPortfolio() : void
+    +resetDraft() : void
+    +getConciseSummary() : string
+  }
+
+  class ReportsComponent <<Component>> {
+    +applications : ApplicationRisk[*]
+    +selectedAppId : string
+    +currentApp : ApplicationRisk
+    +showWeightsTable : boolean
+    +loadCurrentApp() : void
+    +toggleWeightsTable() : void
+    +getCritScore(crit: string) : number
+    +getSensScore(sens: DataSensitivity) : number
+    +printReport() : void
+  }
+}
+
+' Relacionamentos Componentes -> Serviços
+LoginComponent --> AuthService : autentica
+DashboardComponent --> ApplicationDataService : consome carteira
+SimulationComponent --> ApplicationDataService : executa simulação e salva
+ReportsComponent --> ApplicationDataService : lê dados da aplicação
+
+' ============================================================
+' PACOTE 4: BACKEND PLANEJADO (ARQUITETURA FUTURA)
+' ============================================================
+package "Backend Planejado :: Spring Boot & PostgreSQL <<Futuro>>" as PkgPlanned {
+
+  class ApplicationController <<RestController>> <<Planejado>> {
+    +getAllApplications() : ResponseEntity<List<ApplicationResponse>>
+    +getApplicationById(id: String) : ResponseEntity<ApplicationResponse>
+    +saveSimulation(request: SimulationRequest) : ResponseEntity<ApplicationResponse>
+  }
+
+  class SimulationController <<RestController>> <<Planejado>> {
+    +simulateWhatIf(request: SimulationRequest) : ResponseEntity<SimulationResponse>
+  }
+
+  class ApplicationJpaEntity <<Entity>> <<Planejado>> {
+    -id : UUID
+    -code : String
+    -name : String
+    -criticality : String
+    -dataSensitivity : String
+    -internetExposed : Boolean
+    -lastAuditDate : LocalDate
+  }
+
+  class ScannerConnectorService <<Service>> <<Planejado>> {
+    +importSarifReport(file: InputStream) : ImportSummary
+    +syncSonarQubeVulnerabilities(projectKey: String) : void
+  }
+}
+
+ApplicationController ..> ApplicationDataService : <<substitui mock local>>
+ApplicationController --> ApplicationJpaEntity : persiste via JPA
+ScannerConnectorService --> ApplicationJpaEntity : atualiza vulnerabilidades
+
+note bottom of PkgPlanned
+  <b>Transparência Científica:</b>
+  O protótipo atual executa a síntese analítica
+  e decisória inteiramente no frontend (Angular/TS).
+  A camada de persistência relacional (PostgreSQL) e
+  conectores SAST/DAST estão planejados para a fase 2.
+end note
+
+@enduml

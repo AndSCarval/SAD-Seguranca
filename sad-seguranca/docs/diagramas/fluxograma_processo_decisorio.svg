@@ -1,0 +1,376 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 1350" width="100%" height="100%" style="background-color: #ffffff; font-family: 'Segoe UI', Arial, sans-serif;">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" />
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08" />
+    </filter>
+  </defs>
+
+  <!-- Cabeçalho Acadêmico -->
+  <rect x="0" y="0" width="1480" height="70" fill="#0f172a" />
+  <text x="30" y="32" fill="#38bdf8" font-size="12" font-weight="700" letter-spacing="1.5">DOCUMENTAÇÃO TÉCNICA EXTERNA • SISTEMAS DE APOIO À DECISÃO (SAD)</text>
+  <text x="30" y="54" fill="#ffffff" font-size="20" font-weight="700">Fluxograma do Processo Decisório — SAD-Segurança</text>
+  <text x="1450" y="44" fill="#94a3b8" font-size="12" text-anchor="end">Da Entrada de Dados das Aplicações à Prescrição de Recomendações e Explicabilidade</text>
+
+  <!-- ======================================================== -->
+  <!-- ETAPA 1: ENTRADA DE DADOS DAS APLICAÇÕES -->
+  <!-- ======================================================== -->
+  <g transform="translate(40, 90)">
+    <rect x="0" y="0" width="1400" height="130" rx="8" fill="#f8fafc" stroke="#64748b" stroke-width="1.2" />
+    <rect x="0" y="0" width="1400" height="26" rx="8" fill="#e2e8f0" stroke="#64748b" stroke-width="1.2" />
+    <text x="15" y="18" fill="#0f172a" font-size="11" font-weight="700">ETAPA 01: Ingestão e Entrada dos Dados das Aplicações</text>
+
+    <!-- Início -->
+    <ellipse cx="90" cy="75" rx="55" ry="24" fill="#0284c7" stroke="#0369a1" stroke-width="1.5" />
+    <text x="90" y="79" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">Início do Ciclo</text>
+
+    <line x1="145" y1="75" x2="195" y2="75" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)" />
+
+    <!-- Dados de Entrada -->
+    <g transform="translate(205, 38)">
+      <polygon points="15,0 720,0 705,75 0,75" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" filter="url(#shadow)" />
+      <text x="35" y="22" fill="#1e3a8a" font-size="11" font-weight="700">Conjunto de Metadados e Indicadores da Aplicação Corporativa:</text>
+      <text x="35" y="40" fill="#0f172a" font-size="9.5">• Vulnerabilidades Críticas (V_crit) e Totais (V_tot) [SAST/DAST] • Criticidade do Negócio (C_neg: VITAL..BAIXA)</text>
+      <text x="35" y="55" fill="#0f172a" font-size="9.5">• Exposição Direta à Internet (E_net: boolean) • Sensibilidade dos Dados (S_dat: RESTRITO_LGPD..PUBLICO)</text>
+      <text x="35" y="68" fill="#0f172a" font-size="9.5">• Histórico de Incidentes em 12 meses (H_inc) • Dias sem Auditoria (D_aud) • Usuários Ativos (Q_usr)</text>
+    </g>
+
+    <!-- Ingestão Automatizada Planejada -->
+    <g transform="translate(950, 38)">
+      <rect x="0" y="0" width="420" height="75" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-dasharray="4 3" stroke-width="1.2" />
+      <text x="15" y="20" fill="#334155" font-size="10" font-weight="700">&lt;&lt;Planejado / Backend REST&gt;&gt; Ingestão Contínua de Scanners</text>
+      <text x="15" y="38" fill="#475569" font-size="9">• Conectores automatizados SARIF / JSON (OWASP ZAP, SonarQube, Trivy, Snyk)</text>
+      <text x="15" y="53" fill="#475569" font-size="9">• Sincronização periódica via cron assíncrono com persistência em PostgreSQL</text>
+      <text x="15" y="68" fill="#0284c7" font-size="8.5" font-weight="700">[Atualmente: Catálogo de 8 aplicações representativas carregado em memória]</text>
+    </g>
+
+    <path d="M 950 75 L 925 75" stroke="#64748b" stroke-dasharray="3 3" stroke-width="1.2" marker-end="url(#arrow)" />
+  </g>
+
+  <!-- Flecha Etapa 1 -> Etapa 2 -->
+  <line x1="565" y1="220" x2="565" y2="245" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)" />
+
+  <!-- ======================================================== -->
+  <!-- ETAPA 2: PREPARAÇÃO, SANITIZAÇÃO E NORMALIZAÇÃO -->
+  <!-- ======================================================== -->
+  <g transform="translate(40, 245)">
+    <rect x="0" y="0" width="1400" height="135" rx="8" fill="#f8fafc" stroke="#64748b" stroke-width="1.2" />
+    <rect x="0" y="0" width="1400" height="26" rx="8" fill="#e2e8f0" stroke="#64748b" stroke-width="1.2" />
+    <text x="15" y="18" fill="#0f172a" font-size="11" font-weight="700">ETAPA 02: Preparação, Sanitização e Normalização Multivariada (AnalyticsEngineService)</text>
+
+    <!-- Normalização Contínua -->
+    <g transform="translate(20, 38)">
+      <rect x="0" y="0" width="410" height="82" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1.2" />
+      <text x="12" y="18" fill="#1e3a8a" font-size="10" font-weight="700">1. Normalização Contínua [0.0 a 1.0]:</text>
+      <text x="12" y="34" fill="#0f172a" font-size="9">• v_crit_norm = min(criticalVulnerabilities / 5, 1.0)</text>
+      <text x="12" y="48" fill="#0f172a" font-size="9">• v_tot_norm  = min(totalVulnerabilities / 25, 1.0)</text>
+      <text x="12" y="62" fill="#0f172a" font-size="9">• h_inc_norm  = min(incidentHistory / 4, 1.0)</text>
+      <text x="12" y="75" fill="#0f172a" font-size="9">• d_aud_norm  = min(daysSinceLastAudit / 365, 1.0)</text>
+    </g>
+
+    <!-- Mapeamento Categórico -->
+    <g transform="translate(450, 38)">
+      <rect x="0" y="0" width="410" height="82" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1.2" />
+      <text x="12" y="18" fill="#1e3a8a" font-size="10" font-weight="700">2. Mapeamento Ordinal Escalar [0.25 a 1.0]:</text>
+      <text x="12" y="34" fill="#0f172a" font-size="9">• Criticidade: VITAL=1.0 | ALTA=0.75 | MEDIA=0.50 | BAIXA=0.25</text>
+      <text x="12" y="48" fill="#0f172a" font-size="9">• Sensibilidade: LGPD=1.0 | CONFID.=0.75 | INTERNO=0.50 | PUB.=0.25</text>
+      <text x="12" y="62" fill="#0f172a" font-size="9">• Exposição Web: Internet=1.0 | Interna=0.0</text>
+      <text x="12" y="75" fill="#0f172a" font-size="9">• Usuários: ≥50k=1.0 | ≥10k=0.75 | ≥1k=0.50 | ≥100=0.25 | &lt;100=0.1</text>
+    </g>
+
+    <!-- Vetor 4D -->
+    <g transform="translate(880, 38)">
+      <rect x="0" y="0" width="500" height="82" rx="5" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5" />
+      <text x="15" y="20" fill="#1e3a8a" font-size="10.5" font-weight="700">3. Construção do Vetor de Características 4D:</text>
+      <rect x="15" y="30" width="470" height="30" rx="4" fill="#ffffff" stroke="#2563eb" stroke-width="1" />
+      <text x="250" y="50" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="700">x_i = [ v_crit_norm, c_neg_norm, internet_exp, data_sens_norm ]</text>
+      <text x="15" y="74" fill="#475569" font-size="8.5">Espaço vetorial normalizado para o cálculo de distância euclidiana no K-Means.</text>
+    </g>
+  </g>
+
+  <!-- Flecha Etapa 2 -> Etapa 3 -->
+  <line x1="740" y1="380" x2="740" y2="405" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)" />
+
+  <!-- ======================================================== -->
+  <!-- ETAPA 3: FUNÇÕES ANALÍTICAS INTEGRADAS (WSM + K-MEANS + ESTATÍSTICA) -->
+  <!-- ======================================================== -->
+  <g transform="translate(40, 405)">
+    <rect x="0" y="0" width="1400" height="235" rx="8" fill="#f8fafc" stroke="#64748b" stroke-width="1.2" />
+    <rect x="0" y="0" width="1400" height="26" rx="8" fill="#e2e8f0" stroke="#64748b" stroke-width="1.2" />
+    <text x="15" y="18" fill="#0f172a" font-size="11" font-weight="700">ETAPA 03: Funções Analíticas Integradas (Três Ramos Concorrentes de Apoio à Decisão)</text>
+
+    <!-- RAMO 3A: SUMARIZAÇÃO -->
+    <g transform="translate(20, 38)">
+      <rect x="0" y="0" width="290" height="180" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.2" />
+      <rect x="0" y="0" width="290" height="22" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2" />
+      <text x="145" y="15" text-anchor="middle" fill="#1e293b" font-size="10" font-weight="700">3A. Sumarização da Carteira</text>
+      <text x="10" y="36" fill="#0f172a" font-size="9" font-weight="600">• Média, Mediana e Desvio Padrão (σ):</text>
+      <text x="18" y="50" fill="#475569" font-size="8.5">Computados para Vulns Críticas e RPI</text>
+      <text x="10" y="68" fill="#0f172a" font-size="9" font-weight="600">• Dispersão e Valores Extremos:</text>
+      <text x="18" y="82" fill="#475569" font-size="8.5">RPI Mínimo e Máximo observados</text>
+      <text x="10" y="100" fill="#0f172a" font-size="9" font-weight="600">• Postura de Exposição:</text>
+      <text x="18" y="114" fill="#475569" font-size="8.5">% de ativos expostos diretamente à Internet</text>
+      <text x="10" y="132" fill="#0f172a" font-size="9" font-weight="600">• Defasagem Média de Auditoria:</text>
+      <text x="18" y="146" fill="#475569" font-size="8.5">Média de dias desde a última auditoria</text>
+      <text x="10" y="165" fill="#0284c7" font-size="8.5" font-weight="700">Alimenta os KPIs do Dashboard</text>
+    </g>
+
+    <!-- RAMO 3B: K-MEANS -->
+    <g transform="translate(330, 38)">
+      <rect x="0" y="0" width="480" height="180" rx="6" fill="#ffffff" stroke="#2563eb" stroke-width="1.2" />
+      <rect x="0" y="0" width="480" height="22" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2" />
+      <text x="240" y="15" text-anchor="middle" fill="#1e3a8a" font-size="10" font-weight="700">3B. Agrupamento K-Means (K = 3) com Centróides Convergidos</text>
+      
+      <text x="10" y="38" fill="#0f172a" font-size="9"><b>Distância Euclidiana:</b> d(x_i, c_k) = √ ∑ (x_ij - c_kj)² | <b>Atribuição:</b> k* = arg min d(x_i, c_k)</text>
+
+      <!-- Cluster 0 -->
+      <rect x="10" y="48" width="460" height="36" rx="4" fill="#fef2f2" stroke="#ef4444" stroke-width="1" />
+      <text x="20" y="62" fill="#991b1b" font-size="9.5" font-weight="700">Cluster 0: Perfil Perimetral Crítico</text>
+      <text x="20" y="76" fill="#7f1d1d" font-size="8.5">Exposição web pública, vulnerabilidades críticas ativas (CVSS ≥ 9.0) e alto impacto de negócio.</text>
+
+      <!-- Cluster 1 -->
+      <rect x="10" y="90" width="460" height="36" rx="4" fill="#fffbeb" stroke="#f59e0b" stroke-width="1" />
+      <text x="20" y="104" fill="#92400e" font-size="9.5" font-weight="700">Cluster 1: Perfil Governança &amp; LGPD</text>
+      <text x="20" y="118" fill="#78350f" font-size="8.5">Rede interna, custódia de dados regulados/pessoais, vulnerabilidades médias e auditoria atrasada.</text>
+
+      <!-- Cluster 2 -->
+      <rect x="10" y="132" width="460" height="36" rx="4" fill="#ecfdf5" stroke="#10b981" stroke-width="1" />
+      <text x="20" y="146" fill="#065f46" font-size="9.5" font-weight="700">Cluster 2: Perfil Operacional Estável</text>
+      <text x="20" y="160" fill="#064e3b" font-size="8.5">Ambiente fechado de suporte, dados públicos, baixo histórico de incidentes e estabilidade.</text>
+    </g>
+
+    <!-- RAMO 3C: WSM & RPI -->
+    <g transform="translate(830, 38)">
+      <rect x="0" y="0" width="550" height="180" rx="6" fill="#ffffff" stroke="#2563eb" stroke-width="1.2" />
+      <rect x="0" y="0" width="550" height="22" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2" />
+      <text x="275" y="15" text-anchor="middle" fill="#1e3a8a" font-size="10" font-weight="700">3C. Avaliação Multicritério Determinística WSM (Weighted Sum Model)</text>
+
+      <text x="12" y="38" fill="#0f172a" font-size="9"><b>Matriz de Pesos (∑ w_i = 1.0):</b> Vulns Críticas (25%), Criticidade Negócio (20%), LGPD (15%),</text>
+      <text x="12" y="50" fill="#0f172a" font-size="9">Exposição Web (10%), Vulns Totais (10%), Incidentes (10%), Dias Auditoria (5%), Usuários (5%).</text>
+
+      <rect x="12" y="58" width="526" height="26" rx="4" fill="#f8fafc" stroke="#2563eb" stroke-width="1" />
+      <text x="275" y="75" text-anchor="middle" fill="#1e3a8a" font-size="10.5" font-weight="700">Fórmula: RPI = [ ∑ (w_i × f_i) ] × 100  (Score contínuo de 0.0 a 100.0 pontos)</text>
+
+      <!-- Enquadramento Preliminar -->
+      <text x="12" y="100" fill="#0f172a" font-size="9" font-weight="700">Enquadramento Preliminar por Faixas Numéricas:</text>
+      
+      <g transform="translate(12, 108)">
+        <rect x="0" y="0" width="125" height="42" rx="4" fill="#fee2e2" stroke="#ef4444" stroke-width="1" />
+        <text x="62" y="16" text-anchor="middle" fill="#991b1b" font-size="9" font-weight="700">Score ≥ 75.0</text>
+        <text x="62" y="32" text-anchor="middle" fill="#7f1d1d" font-size="9.5" font-weight="800">Preliminar P1</text>
+
+        <rect x="133" y="0" width="125" height="42" rx="4" fill="#ffedd5" stroke="#f97316" stroke-width="1" />
+        <text x="195" y="16" text-anchor="middle" fill="#9a3412" font-size="9" font-weight="700">55.0 ≤ Score &lt; 75.0</text>
+        <text x="195" y="32" text-anchor="middle" fill="#7c2d12" font-size="9.5" font-weight="800">Preliminar P2</text>
+
+        <rect x="266" y="0" width="125" height="42" rx="4" fill="#fef9c3" stroke="#eab308" stroke-width="1" />
+        <text x="328" y="16" text-anchor="middle" fill="#854d0e" font-size="9" font-weight="700">35.0 ≤ Score &lt; 55.0</text>
+        <text x="328" y="32" text-anchor="middle" fill="#713f12" font-size="9.5" font-weight="800">Preliminar P3</text>
+
+        <rect x="399" y="0" width="125" height="42" rx="4" fill="#d1fae5" stroke="#10b981" stroke-width="1" />
+        <text x="461" y="16" text-anchor="middle" fill="#065f46" font-size="9" font-weight="700">Score &lt; 35.0</text>
+        <text x="461" y="32" text-anchor="middle" fill="#064e3b" font-size="9.5" font-weight="800">Preliminar P4</text>
+      </g>
+      <text x="12" y="168" fill="#475569" font-size="8.5">* A prioridade preliminar segue para validação determinística pelas salvaguardas da Etapa 04.</text>
+    </g>
+  </g>
+
+  <!-- Flecha Etapa 3 -> Etapa 4 -->
+  <line x1="740" y1="640" x2="740" y2="665" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)" />
+
+  <!-- ======================================================== -->
+  <!-- ETAPA 4: MOTOR DECISÓRIO HÍBRIDO & REGRAS DE SALVAGUARDA -->
+  <!-- ======================================================== -->
+  <g transform="translate(40, 665)">
+    <rect x="0" y="0" width="1400" height="285" rx="8" fill="#f8fafc" stroke="#64748b" stroke-width="1.2" />
+    <rect x="0" y="0" width="1400" height="26" rx="8" fill="#e2e8f0" stroke="#64748b" stroke-width="1.2" />
+    <text x="15" y="18" fill="#0f172a" font-size="11" font-weight="700">ETAPA 04: Motor Decisório Híbrido &amp; Inferência de Salvaguardas Explícitas (RulesEngineService)</text>
+
+    <!-- Regra R1: Hard Stop -->
+    <g transform="translate(20, 38)">
+      <polygon points="150,0 300,45 150,90 0,45" fill="#fef3c7" stroke="#d97706" stroke-width="1.2" />
+      <text x="150" y="35" text-anchor="middle" fill="#78350f" font-size="9" font-weight="700">Regra R1 (Hard Stop LGPD):</text>
+      <text x="150" y="48" text-anchor="middle" fill="#78350f" font-size="8.5">Internet == true &amp;&amp; LGPD &amp;&amp; V_crit &gt; 0?</text>
+
+      <!-- Sim: Dispara R1 -->
+      <line x1="150" y1="90" x2="150" y2="125" stroke="#dc2626" stroke-width="1.5" marker-end="url(#arrow-red)" />
+      <text x="160" y="110" fill="#dc2626" font-size="9" font-weight="700">SIM</text>
+      
+      <rect x="25" y="125" width="250" height="45" rx="4" fill="#fee2e2" stroke="#ef4444" stroke-width="1.5" />
+      <text x="150" y="142" text-anchor="middle" fill="#991b1b" font-size="9.5" font-weight="700">Dispara R1_HARD_STOP_LGPD</text>
+      <text x="150" y="158" text-anchor="middle" fill="#7f1d1d" font-size="9" font-weight="800">FORÇA PRIORIDADE = P1 (CRÍTICA)</text>
+
+      <!-- Não -->
+      <line x1="300" y1="45" x2="350" y2="45" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)" />
+      <text x="320" y="38" fill="#334155" font-size="9" font-weight="700">NÃO</text>
+    </g>
+
+    <!-- Regra R2: Drift de Conformidade -->
+    <g transform="translate(370, 38)">
+      <polygon points="150,0 300,45 150,90 0,45" fill="#fef3c7" stroke="#d97706" stroke-width="1.2" />
+      <text x="150" y="35" text-anchor="middle" fill="#78350f" font-size="9" font-weight="700">Regra R2 (Drift Auditoria):</text>
+      <text x="150" y="48" text-anchor="middle" fill="#78350f" font-size="8.5">C_neg == VITAL &amp;&amp; D_aud &gt; 180 dias?</text>
+
+      <!-- Sim: Dispara R2 -->
+      <line x1="150" y1="90" x2="150" y2="125" stroke="#ea580c" stroke-width="1.5" marker-end="url(#arrow)" />
+      <text x="160" y="110" fill="#ea580c" font-size="9" font-weight="700">SIM</text>
+
+      <rect x="25" y="125" width="250" height="45" rx="4" fill="#ffedd5" stroke="#f97316" stroke-width="1.5" />
+      <text x="150" y="142" text-anchor="middle" fill="#9a3412" font-size="9.5" font-weight="700">Dispara R2_AUDIT_DRIFT</text>
+      <text x="150" y="158" text-anchor="middle" fill="#7c2d12" font-size="9" font-weight="800">ELEVA PRIORIDADE (+1 NÍVEL)</text>
+
+      <!-- Não -->
+      <line x1="300" y1="45" x2="350" y2="45" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)" />
+      <text x="320" y="38" fill="#334155" font-size="9" font-weight="700">NÃO</text>
+    </g>
+
+    <!-- Regra R3: Teto de Baixo Impacto -->
+    <g transform="translate(720, 38)">
+      <polygon points="150,0 300,45 150,90 0,45" fill="#fef3c7" stroke="#d97706" stroke-width="1.2" />
+      <text x="150" y="35" text-anchor="middle" fill="#78350f" font-size="9" font-weight="700">Regra R3 (Salvaguarda Teto):</text>
+      <text x="150" y="48" text-anchor="middle" fill="#78350f" font-size="8.5">Internet==false &amp;&amp; Public &amp;&amp; Users ≤ 100?</text>
+
+      <!-- Sim: Dispara R3 -->
+      <line x1="150" y1="90" x2="150" y2="125" stroke="#16a34a" stroke-width="1.5" marker-end="url(#arrow)" />
+      <text x="160" y="110" fill="#16a34a" font-size="9" font-weight="700">SIM</text>
+
+      <rect x="25" y="125" width="250" height="45" rx="4" fill="#d1fae5" stroke="#10b981" stroke-width="1.5" />
+      <text x="150" y="142" text-anchor="middle" fill="#065f46" font-size="9.5" font-weight="700">Dispara R3_LOW_IMPACT_CAP</text>
+      <text x="150" y="158" text-anchor="middle" fill="#064e3b" font-size="9" font-weight="800">LIMITA TETO A P4 (BAIXA)</text>
+
+      <!-- Não -->
+      <line x1="300" y1="45" x2="350" y2="45" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)" />
+      <text x="320" y="38" fill="#334155" font-size="9" font-weight="700">NÃO</text>
+    </g>
+
+    <!-- Regra R4: Dívida Técnica -->
+    <g transform="translate(1070, 38)">
+      <polygon points="140,0 280,45 140,90 0,45" fill="#fef3c7" stroke="#d97706" stroke-width="1.2" />
+      <text x="140" y="35" text-anchor="middle" fill="#78350f" font-size="9" font-weight="700">Regra R4 (Dívida Técnica):</text>
+      <text x="140" y="48" text-anchor="middle" fill="#78350f" font-size="8.5">Vulnerabilidades Totais ≥ 15?</text>
+
+      <!-- Sim: Dispara R4 -->
+      <line x1="140" y1="90" x2="140" y2="125" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)" />
+      <text x="150" y="110" fill="#475569" font-size="9" font-weight="700">SIM</text>
+
+      <rect x="20" y="125" width="240" height="45" rx="4" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2" />
+      <text x="140" y="142" text-anchor="middle" fill="#1e293b" font-size="9" font-weight="700">Dispara R4_TECH_DEBT</text>
+      <text x="140" y="156" text-anchor="middle" fill="#475569" font-size="8.5">Alerta de Ampla Superfície</text>
+    </g>
+
+    <!-- Caixa de Consolidação Final -->
+    <g transform="translate(20, 195)">
+      <rect x="0" y="0" width="1360" height="70" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5" />
+      <text x="680" y="24" text-anchor="middle" fill="#1e3a8a" font-size="12" font-weight="800">CONSOLIDAÇÃO DA DECISÃO HÍBRIDA FINAL</text>
+      <text x="680" y="42" text-anchor="middle" fill="#0f172a" font-size="10.5">Prioridade Final Homologada ∈ { <b>P1 - Crítica (Imediata)</b>, <b>P2 - Alta (Ciclo Atual)</b>, <b>P3 - Média (Backlog)</b>, <b>P4 - Baixa (Monitoramento)</b> }</text>
+      <text x="680" y="58" text-anchor="middle" fill="#475569" font-size="9.5">+ Score RPI Explicável (0 a 100) + Perfil de Risco K-Means (Perimetral / LGPD / Estável) + Registro Auditável de Salvaguardas</text>
+    </g>
+
+    <!-- Linhas das regras convergindo para consolidação -->
+    <path d="M 170 170 L 170 195" stroke="#334155" stroke-width="1.2" marker-end="url(#arrow)" />
+    <path d="M 520 170 L 520 195" stroke="#334155" stroke-width="1.2" marker-end="url(#arrow)" />
+    <path d="M 870 170 L 870 195" stroke="#334155" stroke-width="1.2" marker-end="url(#arrow)" />
+    <path d="M 1210 170 L 1210 195" stroke="#334155" stroke-width="1.2" marker-end="url(#arrow)" />
+  </g>
+
+  <!-- Flecha Etapa 4 -> Etapa 5 -->
+  <line x1="740" y1="950" x2="740" y2="975" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)" />
+
+  <!-- ======================================================== -->
+  <!-- ETAPA 5: PRESCRIÇÃO, EXPLICABILIDADE E INTERFACES -->
+  <!-- ======================================================== -->
+  <g transform="translate(40, 975)">
+    <rect x="0" y="0" width="1400" height="280" rx="8" fill="#f8fafc" stroke="#64748b" stroke-width="1.2" />
+    <rect x="0" y="0" width="1400" height="26" rx="8" fill="#e2e8f0" stroke="#64748b" stroke-width="1.2" />
+    <text x="15" y="18" fill="#0f172a" font-size="11" font-weight="700">ETAPA 05: Geração de Recomendações Prescritivas e Apoio à Tomada de Decisão do CISO</text>
+
+    <!-- Planos de Ação por Prioridade -->
+    <g transform="translate(20, 38)">
+      <!-- P1 -->
+      <rect x="0" y="0" width="325" height="110" rx="5" fill="#ffffff" stroke="#ef4444" stroke-width="1.5" />
+      <rect x="0" y="0" width="325" height="22" rx="5" fill="#fee2e2" stroke="#ef4444" stroke-width="1.5" />
+      <text x="162" y="15" text-anchor="middle" fill="#991b1b" font-size="10" font-weight="700">Ações P1 — Prioridade Crítica (Até 48h)</text>
+      <text x="10" y="38" fill="#0f172a" font-size="9">• Mobilizar War Room para mitigação imediata.</text>
+      <text x="10" y="55" fill="#0f172a" font-size="9">• Ativar regras temporárias no WAF / virtual patching.</text>
+      <text x="10" y="72" fill="#0f172a" font-size="9">• Alocação prioritária do time de resposta a incidentes.</text>
+      <text x="10" y="90" fill="#dc2626" font-size="8.5" font-weight="700">Objetivo: Eliminação de exploitabilidade perimetral.</text>
+
+      <!-- P2 -->
+      <rect x="345" y="0" width="325" height="110" rx="5" fill="#ffffff" stroke="#f97316" stroke-width="1.5" />
+      <rect x="345" y="0" width="325" height="22" rx="5" fill="#ffedd5" stroke="#f97316" stroke-width="1.5" />
+      <text x="507" y="15" text-anchor="middle" fill="#9a3412" font-size="10" font-weight="700">Ações P2 — Prioridade Alta (Ciclo Atual)</text>
+      <text x="355" y="38" fill="#0f172a" font-size="9">• Inserir correções na sprint corrente de desenvolvimento.</text>
+      <text x="355" y="55" fill="#0f172a" font-size="9">• Agendar varredura dinâmica (DAST) em até 15 dias.</text>
+      <text x="355" y="72" fill="#0f172a" font-size="9">• Revisar trilhas de auditoria e conformidade LGPD.</text>
+      <text x="355" y="90" fill="#ea580c" font-size="8.5" font-weight="700">Objetivo: Correção estruturada sem interrupção de negócio.</text>
+
+      <!-- P3 -->
+      <rect x="690" y="0" width="325" height="110" rx="5" fill="#ffffff" stroke="#eab308" stroke-width="1.5" />
+      <rect x="690" y="0" width="325" height="22" rx="5" fill="#fef9c3" stroke="#eab308" stroke-width="1.5" />
+      <text x="852" y="15" text-anchor="middle" fill="#854d0e" font-size="10" font-weight="700">Ações P3 — Prioridade Média (Backlog)</text>
+      <text x="700" y="38" fill="#0f172a" font-size="9">• Priorizar itens no backlog técnico e refatoração.</text>
+      <text x="700" y="55" fill="#0f172a" font-size="9">• Manter telemetria ativa e monitoramento em SIEM.</text>
+      <text x="700" y="72" fill="#0f172a" font-size="9">• Planejar atualização de bibliotecas com dívida técnica.</text>
+      <text x="700" y="90" fill="#ca8a04" font-size="8.5" font-weight="700">Objetivo: Prevenção de acúmulo de vulnerabilidades médias.</text>
+
+      <!-- P4 -->
+      <rect x="1035" y="0" width="325" height="110" rx="5" fill="#ffffff" stroke="#10b981" stroke-width="1.5" />
+      <rect x="1035" y="0" width="325" height="22" rx="5" fill="#d1fae5" stroke="#10b981" stroke-width="1.5" />
+      <text x="1197" y="15" text-anchor="middle" fill="#065f46" font-size="10" font-weight="700">Ações P4 — Prioridade Baixa (Monitoramento)</text>
+      <text x="1045" y="38" fill="#0f172a" font-size="9">• Regime padrão de monitoramento contínuo passivo.</text>
+      <text x="1045" y="55" fill="#0f172a" font-size="9">• Não alocar recursos emergenciais ou de sprint.</text>
+      <text x="1045" y="72" fill="#0f172a" font-size="9">• Aceitação formal de postura residual de baixo risco.</text>
+      <text x="1045" y="90" fill="#16a34a" font-size="8.5" font-weight="700">Objetivo: Eficiência operacional e conservação orçamentária.</text>
+    </g>
+
+    <!-- Interfaces Especializadas -->
+    <g transform="translate(20, 160)">
+      <rect x="0" y="0" width="1360" height="105" rx="6" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+      <rect x="0" y="0" width="1360" height="22" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+      <text x="680" y="15" text-anchor="middle" fill="#1e3a8a" font-size="10" font-weight="700">Interfaces Especializadas de Suporte à Tomada de Decisão (Apresentação Operacional ao Gestor)</text>
+
+      <!-- Interface 1: Dashboard -->
+      <g transform="translate(20, 30)">
+        <rect x="0" y="0" width="410" height="65" rx="4" fill="#f8fafc" stroke="#94a3b8" stroke-width="1" />
+        <text x="12" y="18" fill="#0f172a" font-size="10" font-weight="700">1. Dashboard Principal (/dashboard)</text>
+        <text x="12" y="33" fill="#475569" font-size="8.5">• Postura consolidada da carteira, KPIs de risco e dispersão P1..P4</text>
+        <text x="12" y="46" fill="#475569" font-size="8.5">• Tabela dinâmica com busca textual, ordenação por RPI e filtros</text>
+        <text x="12" y="58" fill="#0284c7" font-size="8" font-weight="700">Visão panorâmica para reuniões de diretoria e governança</text>
+      </g>
+
+      <!-- Interface 2: Simulação -->
+      <g transform="translate(470, 30)">
+        <rect x="0" y="0" width="410" height="65" rx="4" fill="#f8fafc" stroke="#94a3b8" stroke-width="1" />
+        <text x="12" y="18" fill="#0f172a" font-size="10" font-weight="700">2. Módulo de Simulação (/simulation)</text>
+        <text x="12" y="33" fill="#475569" font-size="8.5">• Análise What-If com variação interativa de parâmetros</text>
+        <text x="12" y="46" fill="#475569" font-size="8.5">• Cenários rápidos (presets) e recálculo instantâneo de deltas</text>
+        <text x="12" y="58" fill="#0284c7" font-size="8" font-weight="700">Avaliação de ROI antes da contratação de ferramentas e patches</text>
+      </g>
+
+      <!-- Interface 3: Relatórios -->
+      <g transform="translate(920, 30)">
+        <rect x="0" y="0" width="420" height="65" rx="4" fill="#f8fafc" stroke="#94a3b8" stroke-width="1" />
+        <text x="12" y="18" fill="#0f172a" font-size="10" font-weight="700">3. Relatórios e Decisão (/reports)</text>
+        <text x="12" y="33" fill="#475569" font-size="8.5">• Dossiê transparente com explicabilidade e tabela de pesos WSM</text>
+        <text x="12" y="46" fill="#475569" font-size="8.5">• Diagnóstico formal de salvaguardas e plano de ação prescritivo</text>
+        <text x="12" y="58" fill="#059669" font-size="8" font-weight="700">Exportação em PDF pronta para auditorias formais e comitê C-Level</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- Rodapé de Integridade Metodológica -->
+  <g transform="translate(40, 1265)">
+    <rect x="0" y="0" width="1400" height="65" rx="6" fill="#0f172a" />
+    <text x="20" y="22" fill="#38bdf8" font-size="10.5" font-weight="700">Nota de Transparência Metodológica e Integridade Científica:</text>
+    <text x="20" y="38" fill="#cbd5e1" font-size="9.5">O SAD-Segurança emprega um modelo determinístico multicritério baseado em <b>WSM (Weighted Sum Model)</b>, <b>Agrupamento K-Means</b> e <b>Sistemas Baseados em Regras (Rule-Based Systems)</b>.</text>
+    <text x="20" y="52" fill="#94a3b8" font-size="9">O sistema elimina classificadores caixa-preta e acurácias empíricas artificiais, garantindo explicabilidade total (XAI), rastreabilidade jurídica (LGPD) e conformidade aos padrões NIST SP 800-30 e ISO/IEC 27005.</text>
+  </g>
+</svg>

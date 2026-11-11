@@ -1,0 +1,188 @@
+@startuml fluxograma_processo_decisorio
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam handwritten false
+skinparam monochrome false
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam roundCorner 6
+
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  BorderThickness 1.2
+  FontColor #0F172A
+  ArrowColor #475569
+  ArrowThickness 1.2
+}
+
+skinparam partition {
+  BackgroundColor #F8FAFC
+  BorderColor #64748B
+  FontColor #0F172A
+  FontStyle bold
+}
+
+skinparam note {
+  BackgroundColor #FEF3C7
+  BorderColor #D97706
+  FontColor #78350F
+  FontSize 10
+}
+
+title <b>Fluxograma do Processo Decisório - SAD-Segurança</b>\n<size:10>Desde a Entrada de Dados até a Prescrição de Recomendações e Explicabilidade</size>
+
+start
+
+' ============================================================
+' ETAPA 1: ENTRADA DE DADOS
+' ============================================================
+partition "ETAPA 01: Entrada de Dados das Aplicações" {
+  :Ingerir dados e inventário de ativos corporativos;
+  note right
+    <b>Atributos da Aplicação:</b>
+    • Identificação (ID, Nome, Categoria)
+    • Vulns Críticas (V_crit) e Totais (V_tot)
+    • Criticidade de Negócio (C_neg)
+    • Exposição à Internet (E_net)
+    • Sensibilidade de Dados (S_dat - LGPD)
+    • Histórico de Incidentes em 12m (H_inc)
+    • Dias sem Auditoria Formal (D_aud)
+    • Usuários Ativos (Q_usr)
+  end note
+}
+
+' ============================================================
+' ETAPA 2: PREPARAÇÃO E NORMALIZAÇÃO
+' ============================================================
+partition "ETAPA 02: Preparação, Sanitização & Vetorização" {
+  :Higienizar registros e validar consistência;
+  :Normalizar variáveis contínuas para escala [0.0, 1.0]
+  • v_crit_norm = min(V_crit / 5, 1.0)
+  • v_tot_norm = min(V_tot / 25, 1.0)
+  • h_inc_norm = min(H_inc / 4, 1.0)
+  • d_aud_norm = min(D_aud / 365, 1.0)
+  • q_usr_norm = mapeamento em faixas;
+  :Mapear variáveis ordinais e categóricas [0.25 a 1.0]
+  • C_neg: VITAL=1.0, ALTA=0.75, MEDIA=0.50, BAIXA=0.25
+  • S_dat: RESTRITO_LGPD=1.0, CONFIDENCIAL=0.75, INTERNO=0.50, PUBLICO=0.25
+  • E_net: Sim=1.0, Não=0.0;
+  :Construir vetor quadridimensional de características
+  <b>x = [v_crit_norm, c_neg_norm, e_net_norm, s_dat_norm]</b>;
+}
+
+' ============================================================
+' ETAPA 3: FUNÇÕES ANALÍTICAS INTEGRADAS
+' ============================================================
+partition "ETAPA 03: Análise dos Indicadores e Agrupamento por Perfis" {
+  fork
+    partition "3A. Sumarização Estatística" {
+      :Calcular métricas globais da carteira
+      • Médias, medianas e desvios padrão (V_crit, RPI)
+      • Percentual de exposição web e ativos sensíveis
+      • Distribuição da carteira por faixas;
+    }
+  fork again
+    partition "3B. Agrupamento K-Means (K=3)" {
+      :Calcular distância euclidiana aos centróides:
+      <b>d(x, c_k) = || x - c_k ||</b>;
+      :Associar aplicação ao centróide mais próximo
+      <b>k* = arg min d(x, c_k)</b>;
+      if (k* == 0) then (Cluster 0)
+        :Atribuir <b>Perfil Perimetral Crítico</b>
+        (Internet + Vulns Críticas + Alto Impacto);
+      elseif (k* == 1) then (Cluster 1)
+        :Atribuir <b>Perfil Governança & LGPD</b>
+        (Rede Interna + Dados Regulados + Drift);
+      else (Cluster 2)
+        :Atribuir <b>Perfil Operacional Estável</b>
+        (Rede Interna + Baixo Risco + Estável);
+      endif
+    }
+  fork again
+    partition "3C. Modelo Multicritério WSM" {
+      :Aplicar matriz de pesos padronizada (∑ w_i = 1.0)
+      • Vulns Críticas: 25% | Criticidade Negócio: 20%
+      • Sensibilidade LGPD: 15% | Exposição Internet: 10%
+      • Vulns Totais: 10% | Histórico Incidentes: 10%
+      • Dias sem Auditoria: 5% | Quantidade Usuários: 5%;
+      :Calcular Score do Risk Priority Index (RPI):
+      <b>RPI = (∑ w_i × f_i) × 100</b>;
+      if (Score RPI >= 75) then (≥ 75)
+        :Prioridade Preliminar = <b>P1 (Crítica)</b>;
+      elseif (Score RPI >= 55) then (55 a 74.9)
+        :Prioridade Preliminar = <b>P2 (Alta)</b>;
+      elseif (Score RPI >= 35) then (35 a 54.9)
+        :Prioridade Preliminar = <b>P3 (Média)</b>;
+      else (< 35)
+        :Prioridade Preliminar = <b>P4 (Baixa)</b>;
+      endif
+    }
+  end fork
+}
+
+' ============================================================
+' ETAPA 4: MOTOR DECISÓRIO HÍBRIDO E REGRAS
+' ============================================================
+partition "ETAPA 04: Motor Decisório Híbrido & Regras de Salvaguarda" {
+  :Avaliar salvaguardas explícitas sobre a prioridade preliminar;
+  
+  if (E_net == true E S_dat == RESTRITO_LGPD E V_crit > 0?) then (Sim)
+    :Disparar <b>Regra R1 (Hard Stop LGPD)</b>
+    <b>Forçar Prioridade Final = P1 (Crítica Imediata)</b>
+    (Sobrepõe a pontuação WSM);
+  else (Não)
+    if (C_neg == VITAL E D_aud > 180?) then (Sim)
+      :Disparar <b>Regra R2 (Drift de Conformidade)</b>
+      <b>Elevar Prioridade em +1 Nível</b> (P4→P3, P3→P2, P2→P1);
+    endif
+    
+    if (E_net == false E S_dat == PUBLICO E Q_usr <= 100?) then (Sim)
+      :Disparar <b>Regra R3 (Salvaguarda de Baixo Impacto)</b>
+      <b>Limitar Teto de Prioridade a P4</b>;
+    endif
+  endif
+
+  if (V_tot >= 15?) then (Sim)
+    :Disparar <b>Regra R4 (Dívida Técnica Massiva)</b>
+    Gerar Alerta de Ampla Superfície de Ataque;
+  endif
+
+  :Consolidar Prioridade Final <b>P_final ∈ {P1, P2, P3, P4}</b>
+  com Perfil de Risco e Score RPI definitivo;
+}
+
+' ============================================================
+' ETAPA 5: GERAÇÃO DE RECOMENDAÇÕES
+' ============================================================
+partition "ETAPA 05: Geração de Recomendações Prescritivas & Explicabilidade" {
+  :Extrair fatores determinantes da pontuação (keyFactors);
+  
+  if (Prioridade Final == P1) then (P1 - Crítica)
+    :Prescrever Plano P1:
+    • Criar War Room para correção em até 48 horas
+    • Ativar regras temporárias no WAF para bloqueio perimetral;
+  elseif (Prioridade Final == P2) then (P2 - Alta)
+    :Prescrever Plano P2:
+    • Alocar correções na sprint corrente de desenvolvimento
+    • Agendar varredura dinâmica (DAST) em até 15 dias;
+  elseif (Prioridade Final == P3) then (P3 - Média)
+    :Prescrever Plano P3:
+    • Priorizar itens no backlog técnico
+    • Monitorar em SIEM e planejar refatoração preventiva;
+  else (P4 - Baixa)
+    :Prescrever Plano P4:
+    • Manter regime de monitoramento passivo
+    • Aceitar formalmente risco residual sem alocação imediata;
+  endif
+
+  :Disponibilizar resultado nas interfaces do SAD:
+  • <b>Dashboard:</b> Postura agregada, dispersão e ranking priorizado
+  • <b>Módulo de Simulação:</b> Análise What-If e teste de cenários rápidos
+  • <b>Relatórios e Decisão:</b> Dossiê formal transparente e exportação PDF;
+}
+
+stop
+
+@enduml

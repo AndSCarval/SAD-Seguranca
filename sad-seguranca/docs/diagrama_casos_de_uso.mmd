@@ -1,0 +1,124 @@
+flowchart LR
+    %% Diagrama de Casos de Uso - SAD-Segurança (Mermaid)
+
+    %% Atores
+    subgraph Atores ["Atores do Sistema"]
+        direction TB
+        CISO["👤 CISO<br/>(Decisor Estratégico)"]
+        Analista["👤 Analista de Riscos<br/>(Especialista GRC)"]
+        Auditor["👤 Auditor de Segurança<br/>(Conformidade & LGPD)"]
+        Operador["👤 Operador SecOps<br/>(Remediação Operacional)"]
+        IdP["🏢 Sistema IdP / SSO<br/>[Planejado / Futuro]"]
+        Scanners["⚙️ Scanners SAST/DAST<br/>[Planejado / Futuro]"]
+    end
+
+    %% Módulos do Sistema
+    subgraph SAD ["SAD-Segurança: Sistema de Apoio à Decisão"]
+        
+        subgraph ModLogin ["1. Módulo de Login & Acesso"]
+            direction TB
+            UC01(["UC01: Autenticar no Sistema"])
+            UC02(["UC02: Selecionar Persona de Demonstração"])
+            UC03(["UC03: Autenticar via SSO / IdP Corporativo<br/><i>[Planejado]</i>"])
+            UC04(["UC04: Encerrar Sessão (Logout)"])
+            UC05(["UC05: Validar Token e Sessão (AuthGuard)"])
+        end
+
+        subgraph ModDash ["2. Módulo do Dashboard Principal"]
+            direction TB
+            UC06(["UC06: Visualizar Indicadores Globais da Carteira (KPIs)"])
+            UC07(["UC07: Analisar Perfis de Risco (K-Means)"])
+            UC08(["UC08: Inspecionar Centróides 4D dos Clusters"])
+            UC09(["UC09: Consultar e Filtrar Carteira de Aplicações"])
+            UC10(["UC10: Restaurar Carteira Padrão Original"])
+            UC11(["UC11: Navegar para Simulação / Relatório"])
+        end
+
+        subgraph ModSim ["3. Módulo de Simulação (What-If)"]
+            direction TB
+            UC12(["UC12: Selecionar Aplicação para Análise"])
+            UC13(["UC13: Ajustar Parâmetros de Risco e Segurança"])
+            UC14(["UC14: Aplicar Cenários Rápidos (Presets)"])
+            UC15(["UC15: Recalcular Score RPI e Clusters em Tempo Real"])
+            UC16(["UC16: Comparar Cenário Atual vs. Simulado"])
+            UC17(["UC17: Salvar Cenário Simulado na Carteira"])
+            UC18(["UC18: Restaurar Parâmetros Originais"])
+        end
+
+        subgraph ModRep ["4. Módulo de Relatórios e Decisão"]
+            direction TB
+            UC19(["UC19: Selecionar Aplicação para Dossiê"])
+            UC20(["UC20: Visualizar Resumo Executivo da Decisão"])
+            UC21(["UC21: Analisar Fatores Determinantes da Decisão"])
+            UC22(["UC22: Detalhar Matriz de Pesos e Critérios WSM"])
+            UC23(["UC23: Inspecionar Regras de Salvaguarda Acionadas"])
+            UC24(["UC24: Consultar Plano de Ação Prescritivo"])
+            UC25(["UC25: Exportar / Imprimir Dossiê de Decisão em PDF"])
+        end
+
+        subgraph ModBackend ["5. Serviços Backend & Ingestão [Planejado]"]
+            direction TB
+            UC26(["UC26: Ingerir Relatórios SARIF / Scanners<br/><i>[Planejado]</i>"])
+            UC27(["UC27: Persistir Histórico em Banco PostgreSQL<br/><i>[Planejado]</i>"])
+        end
+    end
+
+    %% Relações - Login
+    Analista --> UC01
+    Analista --> UC02
+    Analista --> UC04
+    UC01 -.->|«include»| UC05
+    UC01 -.->|«extend - Futuro»| UC03
+    UC03 --> IdP
+
+    %% Relações - Dashboard
+    CISO --> UC06
+    CISO --> UC07
+    Analista --> UC06
+    Analista --> UC07
+    Analista --> UC09
+    Analista --> UC10
+    Analista --> UC11
+    Auditor --> UC06
+    Auditor --> UC09
+    UC07 -.->|«extend»| UC08
+
+    %% Relações - Simulação
+    Analista --> UC12
+    Analista --> UC13
+    Analista --> UC14
+    UC13 -.->|«include»| UC15
+    UC14 -.->|«include»| UC15
+    UC15 -.->|«include»| UC16
+    Analista --> UC16
+    CISO --> UC16
+    Analista --> UC17
+    Analista --> UC18
+
+    %% Relações - Relatórios
+    CISO --> UC19
+    CISO --> UC20
+    CISO --> UC24
+    CISO --> UC25
+    Analista --> UC19
+    Analista --> UC21
+    UC21 -.->|«extend»| UC22
+    Auditor --> UC19
+    Auditor --> UC20
+    Auditor --> UC23
+    Auditor --> UC25
+    Operador --> UC24
+
+    %% Relações - Backend Planejado
+    Scanners --> UC26
+    UC26 -.->|«include»| UC27
+    UC17 -.->|«extend - Futuro»| UC27
+
+    %% Estilos
+    classDef actorStyle fill:#eff6ff,stroke:#1d4ed8,stroke-width:2px,color:#0f172a;
+    classDef currentUC fill:#ffffff,stroke:#2563eb,stroke-width:1.5px,color:#0f172a;
+    classDef plannedUC fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,stroke-dasharray: 5 5,color:#334155;
+
+    class CISO,Analista,Auditor,Operador,IdP,Scanners actorStyle;
+    class UC01,UC02,UC04,UC05,UC06,UC07,UC08,UC09,UC10,UC11,UC12,UC13,UC14,UC15,UC16,UC17,UC18,UC19,UC20,UC21,UC22,UC23,UC24,UC25 currentUC;
+    class UC03,UC26,UC27 plannedUC;

@@ -1,0 +1,178 @@
+flowchart TD
+    %% ========================================================
+    %% FLUXOGRAMA DO PROCESSO DECISÓRIO - SAD-SEGURANÇA
+    %% ========================================================
+
+    subgraph ETAPA1 ["ETAPA 01: Entrada de Dados das Aplicações"]
+        direction TB
+        E1_Start([Início do Ciclo de Decisão])
+        E1_Data[/Entrada de Dados da Aplicação:<br/>• ID, Nome, Categoria, Descrição<br/>• Vulnerabilidades Críticas V_crit e Totais V_tot<br/>• Criticidade de Negócio C_neg BAIXA a VITAL<br/>• Exposição Direta à Internet E_net boolean<br/>• Sensibilidade de Dados S_dat LGPD a PUBLICO<br/>• Histórico de Incidentes H_inc 12 meses<br/>• Dias sem Auditoria Formal D_aud<br/>• Quantidade de Usuários Ativos Q_usr/]
+        E1_Planned[(Conectores Scanners SAST/DAST<br/>SARIF / SonarQube / ZAP<br/><i>[Backend Planejado]</i>)]
+        
+        E1_Start --> E1_Data
+        E1_Planned -.->|Ingestão automatizada futura| E1_Data
+    end
+
+    subgraph ETAPA2 ["ETAPA 02: Preparação, Sanitização e Normalização"]
+        direction TB
+        E2_Clean[Higienização e Validação dos Dados]
+        E2_NormContinuous["Normalização Contínua [0.0 a 1.0]:<br/>• v_crit_norm = min(V_crit / 5, 1.0)<br/>• v_tot_norm = min(V_tot / 25, 1.0)<br/>• h_inc_norm = min(H_inc / 4, 1.0)<br/>• d_aud_norm = min(D_aud / 365, 1.0)<br/>• q_usr_norm = faixas de usuários (0.1 a 1.0)"]
+        E2_MapCategorical["Mapeamento Ordinal Escalar [0.25 a 1.0]:<br/>• C_neg: VITAL=1.0, ALTA=0.75, MEDIA=0.50, BAIXA=0.25<br/>• S_dat: RESTRITO_LGPD=1.0, CONFIDENCIAL=0.75, INTERNO=0.50, PUBLICO=0.25<br/>• E_net: Sim=1.0, Não=0.0"]
+        E2_Vector["Construção do Vetor de Características 4D:<br/><b>x = [v_crit_norm, c_neg_norm, e_net_norm, s_dat_norm]</b>"]
+
+        E2_Clean --> E2_NormContinuous
+        E2_Clean --> E2_MapCategorical
+        E2_NormContinuous --> E2_Vector
+        E2_MapCategorical --> E2_Vector
+    end
+
+    E1_Data --> E2_Clean
+
+    subgraph ETAPA3 ["ETAPA 03: Análise dos Indicadores e Agrupamento por Perfis"]
+        direction TB
+
+        subgraph RAMO3A ["3A. Sumarização Estatística"]
+            E3_Stats["Cálculo de Agregados da Carteira:<br/>• Média, Mediana, Desvio Padrão (V_crit e RPI)<br/>• % Exposição à Internet<br/>• Distribuição por Faixas"]
+        end
+
+        subgraph RAMO3B ["3B. Agrupamento K-Means (K=3)"]
+            E3_Dist["Cálculo da Distância Euclidiana:<br/>d(x, c_k) = || x - c_k || para k ∈ {0, 1, 2}"]
+            E3_ClusterMatch{"Centróide mais Próximo<br/>arg min d(x, c_k)"}
+            E3_C0["Cluster 0: Perfil Perimetral Crítico<br/>(Internet + Vulns Críticas + Impacto Alto)"]
+            E3_C1["Cluster 1: Perfil Governança & LGPD<br/>(Rede Interna + Dados Sensíveis + Drift Auditoria)"]
+            E3_C2["Cluster 2: Perfil Operacional Estável<br/>(Rede Interna + Baixo Risco + Estabilidade)"]
+
+            E3_Dist --> E3_ClusterMatch
+            E3_ClusterMatch -->|k = 0| E3_C0
+            E3_ClusterMatch -->|k = 1| E3_C1
+            E3_ClusterMatch -->|k = 2| E3_C2
+        end
+
+        subgraph RAMO3C ["3C. Modelo Multicritério WSM"]
+            E3_Weights["Matriz de Pesos WSM (Soma = 1.0):<br/>• V_crit: 25% | C_neg: 20% | S_dat: 15%<br/>• E_net: 10% | V_tot: 10% | H_inc: 10%<br/>• D_aud: 5%  | Q_usr: 5%"]
+            E3_RPI["Cálculo do Risk Priority Index (RPI):<br/><b>RPI = (∑ w_i × f_i) × 100</b><br/>Escala de 0 a 100 pontos"]
+            E3_Prelim{"Classificação Preliminar<br/>por Faixas de Score"}
+
+            E3_P1_pre["Preliminar: P1 - Crítica<br/>(RPI ≥ 75 pts)"]
+            E3_P2_pre["Preliminar: P2 - Alta<br/>(55 ≤ RPI < 75 pts)"]
+            E3_P3_pre["Preliminar: P3 - Média<br/>(35 ≤ RPI < 55 pts)"]
+            E3_P4_pre["Preliminar: P4 - Baixa<br/>(RPI < 35 pts)"]
+
+            E3_Weights --> E3_RPI
+            E3_RPI --> E3_Prelim
+            E3_Prelim -->|Score ≥ 75| E3_P1_pre
+            E3_Prelim -->|55 ≤ Score < 75| E3_P2_pre
+            E3_Prelim -->|35 ≤ Score < 55| E3_P3_pre
+            E3_Prelim -->|Score < 35| E3_P4_pre
+        end
+    end
+
+    E2_Vector --> E3_Dist
+    E2_Vector --> E3_Weights
+    E2_Vector --> E3_Stats
+
+    subgraph ETAPA4 ["ETAPA 04: Motor Decisório Híbrido & Regras de Salvaguarda"]
+        direction TB
+
+        E4_EvalRules[Avaliação Sequencial das Salvaguardas]
+        
+        E4_R1_Check{"Regra R1 (Hard Stop LGPD):<br/>Internet == true E<br/>S_dat == RESTRITO_LGPD E<br/>V_crit > 0?"}
+        E4_R1_Action["Dispara R1_HARD_STOP_LGPD<br/><b>Força Prioridade Final = P1</b><br/>(Sobrepõe pontuação WSM)"]
+
+        E4_R2_Check{"Regra R2 (Drift Auditoria):<br/>C_neg == VITAL E<br/>D_aud > 180 dias?"}
+        E4_R2_Action["Dispara R2_AUDIT_DRIFT<br/><b>Eleva Prioridade (+1 Nível):</b><br/>P4→P3, P3→P2, P2→P1"]
+
+        E4_R3_Check{"Regra R3 (Salvaguarda Teto):<br/>Internet == false E<br/>S_dat == PUBLICO E<br/>Q_usr ≤ 100?"}
+        E4_R3_Action["Dispara R3_LOW_IMPACT_CAP<br/><b>Limita Prioridade a P4</b><br/>(Preserva verba operacional)"]
+
+        E4_R4_Check{"Regra R4 (Dívida Técnica):<br/>V_tot ≥ 15?"}
+        E4_R4_Action["Dispara R4_TECH_DEBT<br/>Gera Alerta de Ampla Superfície"]
+
+        E4_Consolidate["Consolidação da Decisão Híbrida:<br/><b>Prioridade Final Definida ∈ {P1, P2, P3, P4}</b><br/>+ Perfil de Risco (K-Means) + Score RPI"]
+
+        E4_EvalRules --> E4_R1_Check
+        E4_R1_Check -->|Sim| E4_R1_Action
+        E4_R1_Action --> E4_R2_Check
+        E4_R1_Check -->|Não| E4_R2_Check
+        
+        E4_R2_Check -->|Sim| E4_R2_Action
+        E4_R2_Action --> E4_R3_Check
+        E4_R2_Check -->|Não| E4_R3_Check
+
+        E4_R3_Check -->|Sim| E4_R3_Action
+        E4_R3_Action --> E4_R4_Check
+        E4_R3_Check -->|Não| E4_R4_Check
+
+        E4_R4_Check -->|Sim| E4_R4_Action
+        E4_R4_Action --> E4_Consolidate
+        E4_R4_Check -->|Não| E4_Consolidate
+    end
+
+    E3_P1_pre --> E4_EvalRules
+    E3_P2_pre --> E4_EvalRules
+    E3_P3_pre --> E4_EvalRules
+    E3_P4_pre --> E4_EvalRules
+
+    subgraph ETAPA5 ["ETAPA 05: Geração de Recomendações & Apoio à Decisão"]
+        direction TB
+
+        E5_Explain["Extração dos Fatores Determinantes (keyFactors):<br/>• Vulnerabilidades críticas ativas<br/>• Superfície de exposição web<br/>• Sanções regulatórias LGPD<br/>• Dias sem auditoria formal"]
+
+        E5_Prescribe{"Mapeamento de Ações<br/>Prescritivas por Prioridade"}
+
+        E5_Act_P1["Ações P1 - Crítica (Imediata):<br/>• Mobilizar War Room para correção em até 48h<br/>• Ativar regras temporárias no WAF para mitigação perimetral"]
+
+        E5_Act_P2["Ações P2 - Alta (Ciclo Atual):<br/>• Alocar correções na sprint corrente de desenvolvimento<br/>• Agendar varredura DAST e auditoria em até 15 dias"]
+
+        E5_Act_P3["Ações P3 - Média (Backlog):<br/>• Priorizar itens no backlog de dívida técnica<br/>• Monitorar telemetria em SIEM e planejar refatoração"]
+
+        E5_Act_P4["Ações P4 - Baixa (Monitoramento):<br/>• Manter monitoramento contínuo passivo<br/>• Aceitar formalmente a postura residual sem alocação emergencial"]
+
+        E5_Deliverables["Distribuição nas Interfaces Especializadas do SAD:"]
+        
+        E5_UI_Dash["1. Dashboard Principal:<br/>Postura Global, Filtros e Ranking Priorizado"]
+        E5_UI_Sim["2. Módulo de Simulação:<br/>Análise What-If, Teste de Presets e Salvamento"]
+        E5_UI_Rep["3. Relatórios e Decisão:<br/>Dossiê Transparente, Pesos e Exportação em PDF"]
+
+        E5_Explain --> E5_Prescribe
+        E5_Prescribe -->|P1| E5_Act_P1
+        E5_Prescribe -->|P2| E5_Act_P2
+        E5_Prescribe -->|P3| E5_Act_P3
+        E5_Prescribe -->|P4| E5_Act_P4
+
+        E5_Act_P1 --> E5_Deliverables
+        E5_Act_P2 --> E5_Deliverables
+        E5_Act_P3 --> E5_Deliverables
+        E5_Act_P4 --> E5_Deliverables
+
+        E5_Deliverables --> E5_UI_Dash
+        E5_Deliverables --> E5_UI_Sim
+        E5_Deliverables --> E5_UI_Rep
+    end
+
+    E4_Consolidate --> E5_Explain
+    E3_C0 -.-> E4_Consolidate
+    E3_C1 -.-> E4_Consolidate
+    E3_C2 -.-> E4_Consolidate
+
+    %% Estilos de nós
+    classDef startNode fill:#0284c7,stroke:#0369a1,color:#ffffff,font-weight:bold;
+    classDef dataNode fill:#f8fafc,stroke:#3b82f6,color:#0f172a;
+    classDef stepNode fill:#ffffff,stroke:#64748b,color:#0f172a;
+    classDef decisionNode fill:#fef3c7,stroke:#d97706,color:#78350F;
+    classDef p1Node fill:#fee2e2,stroke:#ef4444,color:#991b1b,font-weight:bold;
+    classDef p2Node fill:#ffedd5,stroke:#f97316,color:#9a3412,font-weight:bold;
+    classDef p3Node fill:#fef9c3,stroke:#eab308,color:#854d0e,font-weight:bold;
+    classDef p4Node fill:#d1fae5,stroke:#10b981,color:#065f46,font-weight:bold;
+    classDef actionNode fill:#f1f5f9,stroke:#6366f1,color:#1e1b4b;
+    classDef futureNode fill:#f8fafc,stroke:#94a3b8,stroke-dasharray: 5 5,color:#475569;
+
+    class E1_Start startNode;
+    class E1_Data dataNode;
+    class E1_Planned futureNode;
+    class E2_Clean,E2_NormContinuous,E2_MapCategorical,E2_Vector,E3_Dist,E3_Weights,E3_RPI,E3_Stats,E4_EvalRules,E4_Consolidate,E5_Explain,E5_Deliverables,E5_UI_Dash,E5_UI_Sim,E5_UI_Rep stepNode;
+    class E3_ClusterMatch,E3_Prelim,E4_R1_Check,E4_R2_Check,E4_R3_Check,E4_R4_Check,E5_Prescribe decisionNode;
+    class E3_C0,E3_P1_pre,E4_R1_Action,E5_Act_P1 p1Node;
+    class E3_C1,E3_P2_pre,E4_R2_Action,E5_Act_P2 p2Node;
+    class E3_P3_pre,E4_R4_Action,E5_Act_P3 p3Node;
+    class E3_C2,E3_P4_pre,E4_R3_Action,E5_Act_P4 p4Node;

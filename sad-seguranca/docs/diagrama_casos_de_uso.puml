@@ -1,0 +1,203 @@
+@startuml diagrama_casos_de_uso
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam handwritten false
+skinparam monochrome false
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam roundCorner 8
+
+skinparam package {
+  BackgroundColor #F8FAFC
+  BorderColor #64748B
+  BorderThickness 1.2
+  FontColor #0F172A
+  FontStyle bold
+}
+
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  BorderThickness 1.2
+  FontColor #0F172A
+  ArrowColor #475569
+  ArrowThickness 1.2
+}
+
+skinparam actor {
+  BackgroundColor #EFF6FF
+  BorderColor #1D4ED8
+  FontColor #0F172A
+  FontStyle bold
+}
+
+skinparam note {
+  BackgroundColor #FEF3C7
+  BorderColor #D97706
+  FontColor #78350F
+  FontSize 11
+}
+
+title <b>Diagrama de Casos de Uso - SAD-Segurança</b>\n<size:11>Sistema de Apoio à Decisão para Priorização de Riscos de Segurança da Informação</size>
+
+' ============================================================
+' ATORES DO SISTEMA
+' ============================================================
+actor "CISO\n(Chief Information\nSecurity Officer)" as CISO <<Gestor Estratégico>>
+actor "Analista de Riscos\n(Especialista GRC)" as Analista <<Gestor Tático>>
+actor "Auditor de Segurança\n(Auditor Líder)" as Auditor <<Conformidade>>
+actor "Operador de Segurança\n(SecOps)" as Operador <<Operacional>>
+
+actor "Sistema IdP Corporativo\n(LDAP / Active Directory)" as IdP <<Sistema Externo / Planejado>>
+actor "Scanners SAST/DAST\n(SonarQube, ZAP, Trivy)" as Scanners <<Sistema Externo / Planejado>>
+
+' Herança / Especialização de Atores
+CISO -up-|> Analista : <<especializa>>
+Auditor -up-|> Analista : <<especializa>>
+
+' ============================================================
+' FRONTEIRA DO SISTEMA (SAD-SEGURANÇA)
+' ============================================================
+rectangle "SAD-Segurança (Sistema de Apoio à Decisão)" as SAD {
+
+  ' ----------------------------------------------------------
+  ' PACOTE 1: LOGIN E CONTROLE DE ACESSO
+  ' ----------------------------------------------------------
+  package "Módulo de Autenticação & Sessão (Login Corporativo)" as PkgLogin {
+    usecase "UC01: Autenticar no Sistema" as UC01
+    usecase "UC02: Selecionar Perfil de Demonstração\n(Persona Mockada)" as UC02
+    usecase "UC03: Autenticar via SSO / IdP Corporativo\n<<Planejado / Backend>>" as UC03
+    usecase "UC04: Encerrar Sessão (Logout)" as UC04
+    usecase "UC05: Validar Token e Permissões\n(AuthGuard)" as UC05
+  }
+
+  ' ----------------------------------------------------------
+  ' PACOTE 2: DASHBOARD PRINCIPAL
+  ' ----------------------------------------------------------
+  package "Módulo do Dashboard Principal" as PkgDashboard {
+    usecase "UC06: Visualizar Indicadores Globais (KPIs)\n(Total Apps, P1, Risco Médio, Dispersão)" as UC06
+    usecase "UC07: Analisar Perfis de Risco (K-Means)\n(Perimetral, Governança/LGPD, Estável)" as UC07
+    usecase "UC08: Inspecionar Centróides 4D dos Clusters" as UC08
+    usecase "UC09: Consultar e Filtrar Carteira de Aplicações\n(Busca por Texto e Filtro por Prioridade P1-P4)" as UC09
+    usecase "UC10: Restaurar Carteira para Padrões Iniciais" as UC10
+    usecase "UC11: Navegar para Simulação / Relatório da Aplicação" as UC11
+  }
+
+  ' ----------------------------------------------------------
+  ' PACOTE 3: MÓDULO DE SIMULAÇÃO (WHAT-IF)
+  ' ----------------------------------------------------------
+  package "Módulo de Simulação (Análise What-If)" as PkgSimulacao {
+    usecase "UC12: Selecionar Aplicação para Estudo de Caso" as UC12
+    usecase "UC13: Ajustar Parâmetros de Risco e Postura\n(Vulns, Exposição Web, Criticidade, LGPD, Auditoria)" as UC13
+    usecase "UC14: Aplicar Cenários Rápidos (Presets)\n(Patch Crítico, Blindar Perímetro, Auditoria OK)" as UC14
+    usecase "UC15: Recalcular Score RPI e Perfil em Tempo Real" as UC15
+    usecase "UC16: Comparar Cenário Atual vs. Simulado (Before/After)\n(Deltas de RPI, Transição de Prioridade e Clusters)" as UC16
+    usecase "UC17: Salvar Cenário Simulado na Carteira Ativa" as UC17
+    usecase "UC18: Descartar Alterações (Restaurar Original)" as UC18
+  }
+
+  ' ----------------------------------------------------------
+  ' PACOTE 4: RELATÓRIOS E DECISÃO
+  ' ----------------------------------------------------------
+  package "Módulo de Relatórios e Apoio à Decisão" as PkgRelatorios {
+    usecase "UC19: Selecionar Aplicação para Emissão do Dossiê" as UC19
+    usecase "UC20: Inspecionar Resumo da Decisão de Segurança\n(Atributos, Prioridade Final e Score RPI)" as UC20
+    usecase "UC21: Analisar Fatores Determinantes da Decisão" as UC21
+    usecase "UC22: Detalhar Matriz de Pesos e Critérios (WSM)" as UC22
+    usecase "UC23: Inspecionar Regras de Salvaguarda Disparadas\n(Hard Stop R1, Drift R2, Teto R3, Dívida R4)" as UC23
+    usecase "UC24: Consultar Plano de Ação e Mitigação Prescritivo" as UC24
+    usecase "UC25: Exportar / Imprimir Dossiê de Decisão em PDF" as UC25
+  }
+
+  ' ----------------------------------------------------------
+  ' PACOTE 5: INGESTÃO E PERSISTÊNCIA (PLANEJADA)
+  ' ----------------------------------------------------------
+  package "Serviços de Backend & Ingestão <<Planejado / Futuro>>" as PkgFuturo {
+    usecase "UC26: Ingerir Relatórios SARIF / Scanners SAST/DAST\n<<Planejado>>" as UC26
+    usecase "UC27: Persistir Histórico de Avaliações em Banco PostgreSQL\n<<Planejado>>" as UC27
+  }
+}
+
+' ============================================================
+' RELACIONAMENTOS DOS ATORES COM CASOS DE USO
+' ============================================================
+
+' Login
+Analista --> UC01
+Analista --> UC02
+Analista --> UC04
+UC01 <.. UC03 : <<extend>>\n(Futuro)
+UC03 --> IdP
+UC01 ..> UC05 : <<include>>
+
+' Dashboard
+CISO --> UC06
+CISO --> UC07
+Analista --> UC06
+Analista --> UC07
+UC07 <.. UC08 : <<extend>>
+Analista --> UC09
+Analista --> UC10
+Analista --> UC11
+Auditor --> UC06
+Auditor --> UC09
+
+' Simulação
+Analista --> UC12
+Analista --> UC13
+Analista --> UC14
+UC13 ..> UC15 : <<include>>
+UC14 ..> UC15 : <<include>>
+UC15 ..> UC16 : <<include>>
+Analista --> UC16
+CISO --> UC16
+Analista --> UC17
+Analista --> UC18
+
+' Relatórios
+CISO --> UC19
+CISO --> UC20
+CISO --> UC24
+CISO --> UC25
+Analista --> UC19
+Analista --> UC21
+UC21 <.. UC22 : <<extend>>
+Auditor --> UC19
+Auditor --> UC20
+Auditor --> UC23
+Auditor --> UC25
+Operador --> UC24
+
+' Backend Planejado
+Scanners --> UC26
+UC26 ..> UC27 : <<include>>
+UC17 ..> UC27 : <<include>>\n(Futuro)
+
+' ============================================================
+' NOTAS EXPLICATIVAS ACADÊMICAS
+' ============================================================
+note right of UC02
+  <b>Protótipo Atual:</b>
+  Permite alternar entre personas
+  (CISO, Analista GRC e Auditor)
+  armazenando a sessão simulada
+  em <i>localStorage</i>.
+end note
+
+note bottom of UC15
+  <b>Motor Decisório Local:</b>
+  O recálculo combina o modelo WSM
+  (Soma Ponderada de 8 critérios),
+  distância euclidiana aos centróides
+  K-Means e salvaguardas determinísticas.
+end note
+
+note right of UC26
+  <b>Evolução Planejada:</b>
+  Ingestão contínua de relatórios
+  SARIF de ferramentas como OWASP ZAP,
+  SonarQube e Trivy via REST API Spring Boot.
+end note
+
+@enduml
