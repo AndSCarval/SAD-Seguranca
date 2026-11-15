@@ -127,7 +127,7 @@ export class DecisionSupportService {
     return 0.1;
   }
 
-  private extractKeyFactors(app: ApplicationRisk, rules: any[]): string[] {
+  public extractKeyFactors(app: ApplicationRisk, rules: any[]): string[] {
     const factors: string[] = [];
 
     if (app.criticalVulnerabilities > 0) {
@@ -158,7 +158,7 @@ export class DecisionSupportService {
     return factors;
   }
 
-  private generateRecommendedActions(app: ApplicationRisk, priority: PriorityLevel, rules: any[]): string[] {
+  public generateRecommendedActions(app: ApplicationRisk, priority: PriorityLevel, rules: any[]): string[] {
     const actions: string[] = [];
 
     if (priority === 'P1') {

@@ -724,7 +724,7 @@ export class SimulationComponent implements OnInit {
   private router = inject(Router);
 
   applications: ApplicationRisk[] = [];
-  selectedAppId = 'APP-001';
+  selectedAppId = '';
 
   baselineApp!: ApplicationRisk;
   simulatedApp!: ApplicationRisk;
@@ -737,6 +737,8 @@ export class SimulationComponent implements OnInit {
       this.route.queryParams.subscribe(params => {
         if (params['id'] && this.applications.some(a => a.id === params['id'])) {
           this.selectedAppId = params['id'];
+        } else if (!this.selectedAppId && this.applications.length > 0) {
+          this.selectedAppId = this.applications[0].id;
         }
         this.loadApplication();
       });
@@ -746,7 +748,7 @@ export class SimulationComponent implements OnInit {
   loadApplication(): void {
     const found = this.appDataService.getApplicationById(this.selectedAppId);
     if (found) {
-      this.baselineApp = { ...found };
+      this.baselineApp = JSON.parse(JSON.stringify(found));
       this.simulatedApp = JSON.parse(JSON.stringify(found));
       this.recalculate();
     }
@@ -763,7 +765,7 @@ export class SimulationComponent implements OnInit {
 
   get scoreDelta(): number {
     if (!this.baselineApp || !this.simulatedApp) return 0;
-    return Math.round((this.simulatedApp.rpiScore - this.baselineApp.rpiScore) * 10) / 10;
+    return Math.round(((this.simulatedApp.rpiScore ?? 0) - (this.baselineApp.rpiScore ?? 0)) * 10) / 10;
   }
 
   toggleSecondary(): void {
@@ -795,15 +797,14 @@ export class SimulationComponent implements OnInit {
 
   applyScenarioToPortfolio(): void {
     if (!this.simulatedApp) return;
-    this.appDataService.updateApplication(this.simulatedApp);
-    alert(`Cenário para "${this.simulatedApp.name}" salvo com sucesso!`);
-    this.router.navigate(['/dashboard']);
+    this.baselineApp = JSON.parse(JSON.stringify(this.simulatedApp));
+    alert(`Cenário para "${this.simulatedApp.name}" aplicado localmente na sessão de simulação (a carteira oficial permanece inalterada).`);
   }
 
   getConciseSummary(): string {
     if (!this.baselineApp || !this.simulatedApp) return '';
     if (this.simulatedApp.priorityLevel !== this.baselineApp.priorityLevel) {
-      return `A prioridade foi alterada de ${this.baselineApp.priorityLevel} para ${this.simulatedApp.priorityLevel} devido à variação de ${this.scoreDelta} pontos no RPI e reavaliação das salvaguardas.`;
+      return `A prioridade foi alterada de ${this.baselineApp.priorityLevel ?? 'Não avaliada'} para ${this.simulatedApp.priorityLevel} devido à variação de ${this.scoreDelta} pontos no RPI e reavaliação das salvaguardas.`;
     }
     return `A prioridade permaneceu em ${this.simulatedApp.priorityLevel}. O RPI variou em ${this.scoreDelta} pontos.`;
   }

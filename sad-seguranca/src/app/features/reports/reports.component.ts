@@ -563,7 +563,7 @@ export class ReportsComponent implements OnInit {
 
   Math = Math;
   applications: ApplicationRisk[] = [];
-  selectedAppId = 'APP-001';
+  selectedAppId = '';
   currentApp?: ApplicationRisk;
   showWeightsTable = false;
 

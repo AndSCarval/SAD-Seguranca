@@ -160,10 +160,10 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
                   <span class="vuln-total">/ {{ app.totalVulnerabilities }}</span>
                 </td>
                 <td>
-                  <span class="rpi-score-val">{{ app.rpiScore }}</span>
+                  <span class="rpi-score-val">{{ app.rpiScore !== null ? app.rpiScore : '—' }}</span>
                 </td>
                 <td>
-                  <app-priority-badge [priority]="app.priorityLevel"></app-priority-badge>
+                  <app-priority-badge [priority]="app.priorityLevel ?? 'P4'"></app-priority-badge>
                 </td>
                 <td style="text-align: right;">
                   <div class="table-actions">
@@ -616,7 +616,7 @@ export class DashboardComponent implements OnInit {
         app.category.toLowerCase().includes(this.searchQuery.toLowerCase());
 
       const matchPriority = this.selectedPriorityFilter === 'ALL' ||
-        app.priorityLevel === this.selectedPriorityFilter;
+        (app.priorityLevel != null && app.priorityLevel === this.selectedPriorityFilter);
 
       return matchSearch && matchPriority;
     });

@@ -205,7 +205,10 @@ export class AnalyticsEngineService {
   }
 
   /**
-   * Sumarização Estatística em tempo real da carteira de aplicações
+   * Sumarização Estatística em tempo real da carteira de aplicações.
+   * - Indicadores cadastrais (vulnerabilidades, exposição, auditoria) consideram todas as aplicações.
+   * - Métricas de RPI e distribuição por prioridade consideram somente aplicações avaliadas.
+   * - Distribuição por cluster considera todas as aplicações.
    */
   public calculateStatisticalSummary(apps: ApplicationRisk[]): StatisticalSummary {
     const total = apps.length;
@@ -213,45 +216,49 @@ export class AnalyticsEngineService {
       return this.getEmptySummary();
     }
 
-    // Vulnerabilidades Críticas
+    // Vulnerabilidades Críticas (toda a carteira)
     const critVulns = apps.map(a => a.criticalVulnerabilities);
     const critMean = this.calculateMean(critVulns);
     const critMedian = this.calculateMedian(critVulns);
     const critStdDev = this.calculateStdDev(critVulns, critMean);
     const critMax = Math.max(...critVulns);
 
-    // Total de Vulnerabilidades
+    // Total de Vulnerabilidades (toda a carteira)
     const totalVulns = apps.map(a => a.totalVulnerabilities);
     const totMean = this.calculateMean(totalVulns);
 
-    // RPI Scores
-    const rpiScores = apps.map(a => a.rpiScore);
-    const rpiMean = this.calculateMean(rpiScores);
-    const rpiMedian = this.calculateMedian(rpiScores);
-    const rpiStdDev = this.calculateStdDev(rpiScores, rpiMean);
-    const rpiMin = Math.min(...rpiScores);
-    const rpiMax = Math.max(...rpiScores);
+    // Apenas aplicações com avaliação oficial (rpiScore não nulo)
+    const assessedApps = apps.filter(a => a.rpiScore !== null && a.rpiScore !== undefined);
+    const assessedCount = assessedApps.length;
 
-    // Exposição à Internet
+    // RPI Scores (somente avaliadas, para evitar NaN/Infinity)
+    const rpiScores = assessedApps.map(a => a.rpiScore as number);
+    const rpiMean = assessedCount > 0 ? this.calculateMean(rpiScores) : 0;
+    const rpiMedian = assessedCount > 0 ? this.calculateMedian(rpiScores) : 0;
+    const rpiStdDev = assessedCount > 0 ? this.calculateStdDev(rpiScores, rpiMean) : 0;
+    const rpiMin = assessedCount > 0 ? Math.min(...rpiScores) : 0;
+    const rpiMax = assessedCount > 0 ? Math.max(...rpiScores) : 0;
+
+    // Exposição à Internet (toda a carteira)
     const exposedCount = apps.filter(a => a.internetExposed).length;
     const exposedPct = Math.round((exposedCount / total) * 100);
 
-    // Dias sem Auditoria
+    // Dias sem Auditoria (toda a carteira)
     const auditDays = apps.map(a => a.daysSinceLastAudit);
     const auditMean = this.calculateMean(auditDays);
 
-    // Dados de Alta Sensibilidade (Confidencial ou Restrito)
+    // Dados de Alta Sensibilidade (toda a carteira)
     const highSensCount = apps.filter(a => a.dataSensitivity === 'RESTRITO_LGPD' || a.dataSensitivity === 'CONFIDENCIAL').length;
 
-    // Distribuição por Prioridade
+    // Distribuição por Prioridade (somente avaliadas)
     const priorityDist = { P1: 0, P2: 0, P3: 0, P4: 0 };
-    apps.forEach(a => {
-      if (priorityDist[a.priorityLevel] !== undefined) {
+    assessedApps.forEach(a => {
+      if (a.priorityLevel && priorityDist[a.priorityLevel] !== undefined) {
         priorityDist[a.priorityLevel]++;
       }
     });
 
-    // Distribuição por Cluster
+    // Distribuição por Cluster (toda a carteira)
     const clusterDist: { [key: number]: number } = { 0: 0, 1: 0, 2: 0 };
     apps.forEach(a => {
       clusterDist[a.clusterId] = (clusterDist[a.clusterId] || 0) + 1;
@@ -259,6 +266,7 @@ export class AnalyticsEngineService {
 
     return {
       totalApplications: total,
+      assessedApplications: assessedCount,
       criticalVulnerabilitiesMean: Math.round(critMean * 10) / 10,
       criticalVulnerabilitiesMedian: critMedian,
       criticalVulnerabilitiesStdDev: Math.round(critStdDev * 10) / 10,
@@ -309,6 +317,7 @@ export class AnalyticsEngineService {
   private getEmptySummary(): StatisticalSummary {
     return {
       totalApplications: 0,
+      assessedApplications: 0,
       criticalVulnerabilitiesMean: 0,
       criticalVulnerabilitiesMedian: 0,
       criticalVulnerabilitiesStdDev: 0,

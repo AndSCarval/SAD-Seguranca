@@ -62,8 +62,17 @@ public class RiskAssessment {
 
     @NotNull
     @Enumerated(EnumType.STRING)
+    @Column(name = "initial_priority", nullable = false, length = 2)
+    private PriorityLevel initialPriority;
+
+    @NotNull
+    @Enumerated(EnumType.STRING)
     @Column(name = "priority", nullable = false, length = 2)
     private PriorityLevel priority;
+
+    @NotNull
+    @Column(name = "technical_debt_alert", nullable = false)
+    private Boolean technicalDebtAlert = false;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -81,6 +90,12 @@ public class RiskAssessment {
     public void prePersist() {
         if (this.createdAt == null) {
             this.createdAt = LocalDateTime.now();
+        }
+        if (this.initialPriority == null) {
+            this.initialPriority = this.priority;
+        }
+        if (this.technicalDebtAlert == null) {
+            this.technicalDebtAlert = false;
         }
     }
 
@@ -132,12 +147,28 @@ public class RiskAssessment {
         this.rpiScore = rpiScore;
     }
 
+    public PriorityLevel getInitialPriority() {
+        return initialPriority;
+    }
+
+    public void setInitialPriority(PriorityLevel initialPriority) {
+        this.initialPriority = initialPriority;
+    }
+
     public PriorityLevel getPriority() {
         return priority;
     }
 
     public void setPriority(PriorityLevel priority) {
         this.priority = priority;
+    }
+
+    public Boolean getTechnicalDebtAlert() {
+        return technicalDebtAlert;
+    }
+
+    public void setTechnicalDebtAlert(Boolean technicalDebtAlert) {
+        this.technicalDebtAlert = technicalDebtAlert;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -72,7 +72,7 @@ import { PriorityLevel } from '../../../core/models/application-risk.model';
   `]
 })
 export class PriorityBadgeComponent {
-  @Input({ required: true }) priority!: PriorityLevel;
+  @Input({ required: true }) priority!: PriorityLevel | null;
   @Input() showShortLabel = false;
 
   getBadgeClass(): string {

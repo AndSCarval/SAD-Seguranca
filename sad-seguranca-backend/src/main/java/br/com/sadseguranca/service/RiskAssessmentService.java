@@ -1,22 +1,30 @@
 package br.com.sadseguranca.service;
 
+import br.com.sadseguranca.dto.RiskAssessmentDto;
+import br.com.sadseguranca.dto.RuleEvaluationResult;
 import br.com.sadseguranca.entity.Application;
 import br.com.sadseguranca.entity.AssessmentIndicator;
 import br.com.sadseguranca.entity.AssessmentRule;
 import br.com.sadseguranca.entity.Cluster;
 import br.com.sadseguranca.entity.MethodologyVersion;
 import br.com.sadseguranca.entity.RiskAssessment;
+import br.com.sadseguranca.entity.RiskWeight;
 import br.com.sadseguranca.entity.User;
 import br.com.sadseguranca.enums.PriorityLevel;
 import br.com.sadseguranca.exception.ResourceNotFoundException;
+import br.com.sadseguranca.mapper.RiskAssessmentMapper;
 import br.com.sadseguranca.repository.ApplicationRepository;
 import br.com.sadseguranca.repository.RiskAssessmentRepository;
+import br.com.sadseguranca.repository.RiskWeightRepository;
+import br.com.sadseguranca.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -25,13 +33,28 @@ public class RiskAssessmentService {
     private final ApplicationRepository applicationRepository;
     private final RiskAssessmentRepository riskAssessmentRepository;
     private final MethodologyService methodologyService;
+    private final RiskWeightRepository riskWeightRepository;
+    private final RiskCalculationService riskCalculationService;
+    private final RiskRuleEngineService riskRuleEngineService;
+    private final RiskAssessmentMapper riskAssessmentMapper;
+    private final UserRepository userRepository;
 
     public RiskAssessmentService(ApplicationRepository applicationRepository,
                                  RiskAssessmentRepository riskAssessmentRepository,
-                                 MethodologyService methodologyService) {
+                                 MethodologyService methodologyService,
+                                 RiskWeightRepository riskWeightRepository,
+                                 RiskCalculationService riskCalculationService,
+                                 RiskRuleEngineService riskRuleEngineService,
+                                 RiskAssessmentMapper riskAssessmentMapper,
+                                 UserRepository userRepository) {
         this.applicationRepository = applicationRepository;
         this.riskAssessmentRepository = riskAssessmentRepository;
         this.methodologyService = methodologyService;
+        this.riskWeightRepository = riskWeightRepository;
+        this.riskCalculationService = riskCalculationService;
+        this.riskRuleEngineService = riskRuleEngineService;
+        this.riskAssessmentMapper = riskAssessmentMapper;
+        this.userRepository = userRepository;
     }
 
     public List<RiskAssessment> findHistoryByApplicationId(UUID applicationId) {
@@ -40,7 +63,91 @@ public class RiskAssessmentService {
 
     public RiskAssessment findLatestByApplicationId(UUID applicationId) {
         return riskAssessmentRepository.findFirstByApplicationIdOrderByCreatedAtDesc(applicationId)
-            .orElseThrow(() -> new ResourceNotFoundException("Nenhuma avaliacao encontrada para a aplicacao: " + applicationId));
+            .orElseThrow(() -> new ResourceNotFoundException("Nenhuma avaliação encontrada para a aplicação: " + applicationId));
+    }
+
+    public RiskAssessmentDto findById(UUID id) {
+        RiskAssessment assessment = riskAssessmentRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Avaliação de risco não encontrada para o ID: " + id));
+        return riskAssessmentMapper.toDto(assessment);
+    }
+
+    public List<RiskAssessmentDto> getHistoryByApplicationId(UUID applicationId) {
+        ensureApplicationExistsAndActive(applicationId);
+        return riskAssessmentRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId)
+            .stream()
+            .map(riskAssessmentMapper::toDto)
+            .toList();
+    }
+
+    public RiskAssessmentDto getLatestByApplicationId(UUID applicationId) {
+        ensureApplicationExistsAndActive(applicationId);
+        RiskAssessment assessment = riskAssessmentRepository.findFirstByApplicationIdOrderByCreatedAtDesc(applicationId)
+            .orElseThrow(() -> new ResourceNotFoundException("Nenhuma avaliação encontrada para a aplicação: " + applicationId));
+        return riskAssessmentMapper.toDto(assessment);
+    }
+
+    /**
+     * Realiza a avaliação de risco de uma aplicação ativa utilizando a metodologia ativa do banco.
+     * Calcula o RPI, classifica a prioridade e persiste o registro histórico e o snapshot dos indicadores.
+     */
+    @Transactional
+    public RiskAssessmentDto evaluateApplication(UUID applicationId) {
+        return evaluateApplication(applicationId, null);
+    }
+
+    @Transactional
+    public RiskAssessmentDto evaluateApplication(UUID applicationId, UUID assessedByUserId) {
+        Application application = ensureApplicationExistsAndActive(applicationId);
+
+        MethodologyVersion activeMethodology = methodologyService.getActiveMethodologyVersion();
+
+        List<RiskWeight> weightsList = riskWeightRepository.findByMethodologyVersionId(activeMethodology.getId());
+        Map<String, BigDecimal> weightsMap = weightsList.stream()
+            .collect(Collectors.toMap(RiskWeight::getIndicatorCode, RiskWeight::getWeight));
+
+        BigDecimal rpi = riskCalculationService.calculateRpi(application, weightsMap);
+        PriorityLevel initialPriority = riskCalculationService.classifyPriority(rpi);
+        RuleEvaluationResult ruleResult = riskRuleEngineService.evaluateRules(application, initialPriority);
+
+        User assessedBy = null;
+        if (assessedByUserId != null) {
+            assessedBy = userRepository.findById(assessedByUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário avaliador não encontrado para o ID: " + assessedByUserId));
+        }
+
+        RiskAssessment assessment = new RiskAssessment();
+        assessment.setApplication(application);
+        assessment.setAssessedBy(assessedBy);
+        assessment.setMethodologyVersion(activeMethodology);
+        assessment.setCluster(null);
+        assessment.setRpiScore(rpi);
+        assessment.setInitialPriority(ruleResult.initialPriority());
+        assessment.setPriority(ruleResult.finalPriority());
+        assessment.setTechnicalDebtAlert(ruleResult.technicalDebtAlert());
+
+        AssessmentIndicator snapshotIndicators = new AssessmentIndicator();
+        snapshotIndicators.setCriticalVulnerabilities(application.getCriticalVulnerabilities());
+        snapshotIndicators.setBusinessCriticality(application.getBusinessCriticality());
+        snapshotIndicators.setDataSensitivity(application.getDataSensitivity());
+        snapshotIndicators.setInternetExposed(application.getInternetExposed());
+        snapshotIndicators.setTotalVulnerabilities(application.getTotalVulnerabilities());
+        snapshotIndicators.setIncidentHistory(application.getIncidentHistory());
+        snapshotIndicators.setDaysSinceLastAudit(application.getDaysSinceLastAudit());
+        snapshotIndicators.setUserCount(application.getUserCount());
+        assessment.setIndicators(snapshotIndicators);
+
+        if (ruleResult.triggeredRules() != null) {
+            for (AssessmentRule rule : ruleResult.triggeredRules()) {
+                rule.setAssessment(assessment);
+                assessment.getRules().add(rule);
+            }
+        }
+
+        RiskAssessment saved = riskAssessmentRepository.save(assessment);
+        applicationRepository.save(application);
+
+        return riskAssessmentMapper.toDto(saved);
     }
 
     /**
@@ -66,7 +173,11 @@ public class RiskAssessmentService {
         assessment.setMethodologyVersion(activeMethodology);
         assessment.setCluster(cluster);
         assessment.setRpiScore(rpiScore);
+        assessment.setInitialPriority(priority);
         assessment.setPriority(priority);
+
+        boolean hasR4 = triggeredRules != null && triggeredRules.stream().anyMatch(r -> "R4".equalsIgnoreCase(r.getRuleCode()));
+        assessment.setTechnicalDebtAlert(hasR4 || (application.getTotalVulnerabilities() != null && application.getTotalVulnerabilities() >= 15));
 
         // 2. Snapshot dos indicadores no momento exato da avaliacao
         AssessmentIndicator snapshotIndicators = new AssessmentIndicator();
@@ -95,5 +206,12 @@ public class RiskAssessmentService {
         applicationRepository.save(application);
 
         return savedAssessment;
+    }
+
+    private Application ensureApplicationExistsAndActive(UUID applicationId) {
+        return applicationRepository.findByIdAndActiveTrue(applicationId)
+            .orElseThrow(() -> new ResourceNotFoundException(
+                String.format("Aplicação não encontrada ou inativa para o ID: %s", applicationId)
+            ));
     }
 }

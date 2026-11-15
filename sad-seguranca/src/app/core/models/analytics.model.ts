@@ -2,6 +2,7 @@ import { PriorityLevel } from './application-risk.model';
 
 export interface StatisticalSummary {
   totalApplications: number;
+  assessedApplications: number;
   criticalVulnerabilitiesMean: number;
   criticalVulnerabilitiesMedian: number;
   criticalVulnerabilitiesStdDev: number;

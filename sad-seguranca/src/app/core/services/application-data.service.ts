@@ -1,202 +1,17 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
-import { ApplicationRisk } from '../models/application-risk.model';
+import { BehaviorSubject, Observable, forkJoin, of } from 'rxjs';
+import { switchMap, map, catchError } from 'rxjs/operators';
+import { ApplicationRisk, TriggeredRule, PriorityLevel } from '../models/application-risk.model';
 import { ClusterProfile, StatisticalSummary } from '../models/analytics.model';
 import { AnalyticsEngineService } from './analytics-engine.service';
 import { DecisionSupportService } from './decision-support.service';
+import { ApplicationApiService } from './application-api.service';
+import { ApplicationResponse, RiskAssessmentResponse } from '../models/api-contracts.model';
 
 @Injectable({
   providedIn: 'root'
 })
 export class ApplicationDataService {
-
-  // Catálogo base de 8 aplicações corporativas representativas
-  private readonly defaultApplications: ApplicationRisk[] = [
-    {
-      id: 'APP-001',
-      name: 'Portal do Cliente B2C',
-      category: 'Web / E-commerce',
-      description: 'Portal público para clientes realizarem compras, cadastro e transações de autoatendimento.',
-      criticalVulnerabilities: 5,
-      totalVulnerabilities: 21,
-      businessCriticality: 'VITAL',
-      internetExposed: true,
-      incidentHistory: 2,
-      userCount: 85000,
-      daysSinceLastAudit: 210,
-      dataSensitivity: 'RESTRITO_LGPD',
-      rpiScore: 0,
-      clusterId: 0,
-      clusterName: '',
-      clusterColor: '',
-      priorityLevel: 'P1',
-      priorityLabel: '',
-      triggeredRules: [],
-      keyFactors: [],
-      recommendedActions: []
-    },
-    {
-      id: 'APP-002',
-      name: 'Gateway de Pagamentos & Cobrança',
-      category: 'Fintech / Transacional',
-      description: 'Microserviço transacional de processamento e liquidação de cartões de crédito e PIX.',
-      criticalVulnerabilities: 3,
-      totalVulnerabilities: 12,
-      businessCriticality: 'VITAL',
-      internetExposed: true,
-      incidentHistory: 1,
-      userCount: 45000,
-      daysSinceLastAudit: 45,
-      dataSensitivity: 'CONFIDENCIAL',
-      rpiScore: 0,
-      clusterId: 0,
-      clusterName: '',
-      clusterColor: '',
-      priorityLevel: 'P1',
-      priorityLabel: '',
-      triggeredRules: [],
-      keyFactors: [],
-      recommendedActions: []
-    },
-    {
-      id: 'APP-003',
-      name: 'ERP Corporativo (SAP/Core)',
-      category: 'ERP / Gestão',
-      description: 'Sistema central de gestão financeira, faturamento fiscal, contabilidade e suprimentos.',
-      criticalVulnerabilities: 2,
-      totalVulnerabilities: 18,
-      businessCriticality: 'VITAL',
-      internetExposed: false,
-      incidentHistory: 0,
-      userCount: 2800,
-      daysSinceLastAudit: 195,
-      dataSensitivity: 'CONFIDENCIAL',
-      rpiScore: 0,
-      clusterId: 1,
-      clusterName: '',
-      clusterColor: '',
-      priorityLevel: 'P2',
-      priorityLabel: '',
-      triggeredRules: [],
-      keyFactors: [],
-      recommendedActions: []
-    },
-    {
-      id: 'APP-004',
-      name: 'API de Parceiros Comerciais (B2B)',
-      category: 'Integrações / APIs',
-      description: 'Barramento de serviços para intercâmbio de pedidos e catálogo com revendedores externos.',
-      criticalVulnerabilities: 1,
-      totalVulnerabilities: 9,
-      businessCriticality: 'ALTA',
-      internetExposed: true,
-      incidentHistory: 1,
-      userCount: 1500,
-      daysSinceLastAudit: 90,
-      dataSensitivity: 'CONFIDENCIAL',
-      rpiScore: 0,
-      clusterId: 0,
-      clusterName: '',
-      clusterColor: '',
-      priorityLevel: 'P2',
-      priorityLabel: '',
-      triggeredRules: [],
-      keyFactors: [],
-      recommendedActions: []
-    },
-    {
-      id: 'APP-005',
-      name: 'Sistema de RH & Folha de Pagamento',
-      category: 'Gestão de Pessoas',
-      description: 'Software de departamento pessoal contendo dados bancários, CPF, saúde e remunerações dos funcionários.',
-      criticalVulnerabilities: 0,
-      totalVulnerabilities: 14,
-      businessCriticality: 'MEDIA',
-      internetExposed: false,
-      incidentHistory: 0,
-      userCount: 320,
-      daysSinceLastAudit: 120,
-      dataSensitivity: 'RESTRITO_LGPD',
-      rpiScore: 0,
-      clusterId: 1,
-      clusterName: '',
-      clusterColor: '',
-      priorityLevel: 'P3',
-      priorityLabel: '',
-      triggeredRules: [],
-      keyFactors: [],
-      recommendedActions: []
-    },
-    {
-      id: 'APP-006',
-      name: 'Data Lake & BI Corporativo',
-      category: 'Analytics / Decisão',
-      description: 'Repositório de dados analíticos agregados para geração de relatórios de diretoria.',
-      criticalVulnerabilities: 0,
-      totalVulnerabilities: 8,
-      businessCriticality: 'MEDIA',
-      internetExposed: false,
-      incidentHistory: 0,
-      userCount: 180,
-      daysSinceLastAudit: 310,
-      dataSensitivity: 'INTERNO',
-      rpiScore: 0,
-      clusterId: 1,
-      clusterName: '',
-      clusterColor: '',
-      priorityLevel: 'P3',
-      priorityLabel: '',
-      triggeredRules: [],
-      keyFactors: [],
-      recommendedActions: []
-    },
-    {
-      id: 'APP-007',
-      name: 'Sistema Legado de Almoxarifado',
-      category: 'Operacional / Legado',
-      description: 'Aplicação legada interna em rede fechada para controle físico de peças e materiais.',
-      criticalVulnerabilities: 1,
-      totalVulnerabilities: 16,
-      businessCriticality: 'BAIXA',
-      internetExposed: false,
-      incidentHistory: 0,
-      userCount: 45,
-      daysSinceLastAudit: 400,
-      dataSensitivity: 'PUBLICO',
-      rpiScore: 0,
-      clusterId: 2,
-      clusterName: '',
-      clusterColor: '',
-      priorityLevel: 'P4',
-      priorityLabel: '',
-      triggeredRules: [],
-      keyFactors: [],
-      recommendedActions: []
-    },
-    {
-      id: 'APP-008',
-      name: 'Wiki & Base de Conhecimento Interna',
-      category: 'Colaboração',
-      description: 'Portal interno para documentação de processos operacionais e manuais de treinamento.',
-      criticalVulnerabilities: 0,
-      totalVulnerabilities: 3,
-      businessCriticality: 'BAIXA',
-      internetExposed: false,
-      incidentHistory: 0,
-      userCount: 950,
-      daysSinceLastAudit: 60,
-      dataSensitivity: 'PUBLICO',
-      rpiScore: 0,
-      clusterId: 2,
-      clusterName: '',
-      clusterColor: '',
-      priorityLevel: 'P4',
-      priorityLabel: '',
-      triggeredRules: [],
-      keyFactors: [],
-      recommendedActions: []
-    }
-  ];
 
   private applicationsSubject = new BehaviorSubject<ApplicationRisk[]>([]);
   public applications$: Observable<ApplicationRisk[]> = this.applicationsSubject.asObservable();
@@ -210,31 +25,78 @@ export class ApplicationDataService {
   private summarySubject = new BehaviorSubject<StatisticalSummary | null>(null);
   public summary$: Observable<StatisticalSummary | null> = this.summarySubject.asObservable();
 
+  private readonly clusterNames = [
+    'Perfil Perimetral Crítico',
+    'Perfil Governança & LGPD',
+    'Perfil Operacional Estável'
+  ];
+  private readonly clusterColors = ['#ef4444', '#f59e0b', '#10b981'];
+
   constructor(
     private analyticsEngine: AnalyticsEngineService,
-    private decisionSupport: DecisionSupportService
+    private decisionSupport: DecisionSupportService,
+    private applicationApi: ApplicationApiService
   ) {
     this.initializePortfolio();
   }
 
   public initializePortfolio(): void {
-    // 1. Executa o algoritmo K-Means para encontrar os centróides da carteira
-    const kMeansResult = this.analyticsEngine.runKMeans(this.defaultApplications, 3);
-    const centroids = kMeansResult.centroids;
-    this.centroidsSubject.next(centroids);
+    this.applicationApi.listActive().pipe(
+      switchMap(appResponses => {
+        if (appResponses.length === 0) {
+          return of({ apps: [] as ApplicationRisk[], centroids: [] as number[][] });
+        }
 
-    // 2. Avalia cada aplicação com o motor híbrido (WSM + Cluster + Regras)
-    const evaluatedApps = this.defaultApplications.map(app => 
-      this.decisionSupport.evaluateApplication(app, centroids)
-    );
+        // Para cada aplicação, busca a última avaliação (404 → null, sem bloquear as outras)
+        const assessmentRequests = appResponses.map(appResponse =>
+          this.applicationApi.getLatestAssessment(appResponse.id).pipe(
+            catchError(err => {
+              if (err.status === 404) {
+                return of(null as RiskAssessmentResponse | null);
+              }
+              console.error(`Erro ao buscar avaliação para ${appResponse.code ?? appResponse.id}`, err);
+              return of(null as RiskAssessmentResponse | null);
+            })
+          )
+        );
 
-    // 3. Ordena pelo RPI decrescente (Ranking)
-    evaluatedApps.sort((a, b) => b.rpiScore - a.rpiScore);
+        return forkJoin(assessmentRequests).pipe(
+          map(assessments => {
+            // Mapeia ApplicationResponse + RiskAssessmentResponse → ApplicationRisk
+            const appRisks = appResponses.map((appResponse, i) =>
+              this.mapToApplicationRisk(appResponse, assessments[i])
+            );
 
-    this.applicationsSubject.next(evaluatedApps);
+            // Executa K-Means sobre todos os indicadores cadastrais
+            const kMeansResult = this.analyticsEngine.runKMeans(appRisks, 3);
 
-    // 4. Calcula e atualiza resumos estatísticos e perfis de clusters
-    this.updateAggregates(evaluatedApps, centroids);
+            // Atribui cluster a cada app
+            const appRisksWithClusters = appRisks.map((app, i) => ({
+              ...app,
+              clusterId: kMeansResult.assignments[i] ?? 0,
+              clusterName: this.clusterNames[kMeansResult.assignments[i] ?? 0],
+              clusterColor: this.clusterColors[kMeansResult.assignments[i] ?? 0]
+            }));
+
+            return { apps: appRisksWithClusters, centroids: kMeansResult.centroids };
+          })
+        );
+      })
+    ).subscribe({
+      next: ({ apps, centroids }) => {
+        // Apps avaliadas ordenadas por RPI desc; não avaliadas no final
+        const assessed = apps
+          .filter(a => a.rpiScore !== null)
+          .sort((a, b) => (b.rpiScore as number) - (a.rpiScore as number));
+        const unassessed = apps.filter(a => a.rpiScore === null);
+        const sorted = [...assessed, ...unassessed];
+
+        this.centroidsSubject.next(centroids);
+        this.applicationsSubject.next(sorted);
+        this.updateAggregates(sorted, centroids);
+      },
+      error: err => console.error('Falha ao carregar carteira de aplicações', err)
+    });
   }
 
   public getApplications(): ApplicationRisk[] {
@@ -260,40 +122,111 @@ export class ApplicationDataService {
   }
 
   /**
-   * Simula em tempo real uma modificação em uma aplicação sem persistir na lista principal
+   * Simula em tempo real uma modificação em uma aplicação sem persistir na lista principal.
+   * RPI, prioridade, fatores-chave e ações recomendadas são calculados localmente pelo DecisionSupportService.
    */
   public simulateApplication(draftApp: ApplicationRisk): ApplicationRisk {
     const centroids = this.getCentroids();
-    const evaluated = this.decisionSupport.evaluateApplication(draftApp, centroids);
+    const clonedDraft: ApplicationRisk = JSON.parse(JSON.stringify(draftApp));
+    const evaluated = this.decisionSupport.evaluateApplication(clonedDraft, centroids);
     evaluated.isSimulated = true;
+    evaluated.originalRpiScore = draftApp.originalRpiScore !== undefined ? draftApp.originalRpiScore : draftApp.rpiScore;
+    evaluated.originalPriority = draftApp.originalPriority !== undefined ? draftApp.originalPriority : draftApp.priorityLevel;
     return evaluated;
   }
 
   /**
-   * Atualiza uma aplicação na carteira (cenário persistido pelo usuário)
+   * Atualiza uma aplicação cadastral na carteira preservando os dados oficiais do backend.
+   * Cenários simulados (isSimulated = true) são isolados e não modificam a carteira oficial em memória.
    */
   public updateApplication(updatedApp: ApplicationRisk): void {
-    const currentApps = this.getApplications().map(app => 
-      app.id === updatedApp.id ? updatedApp : app
-    );
-    
-    // Recalcula agrupamento e agregações
-    const centroids = this.getCentroids();
-    const evaluatedApps = currentApps.map(app => 
-      this.decisionSupport.evaluateApplication(app, centroids)
-    );
-    evaluatedApps.sort((a, b) => b.rpiScore - a.rpiScore);
+    if (updatedApp.isSimulated) {
+      return;
+    }
 
-    this.applicationsSubject.next(evaluatedApps);
-    this.updateAggregates(evaluatedApps, centroids);
+    const currentApps = this.getApplications().map(app => {
+      if (app.id !== updatedApp.id) {
+        return app;
+      }
+
+      return {
+        ...updatedApp,
+        rpiScore: app.rpiScore,
+        priorityLevel: app.priorityLevel,
+        priorityLabel: app.priorityLabel,
+        triggeredRules: app.triggeredRules,
+        keyFactors: app.keyFactors,
+        recommendedActions: app.recommendedActions,
+        isSimulated: false
+      };
+    });
+
+    const centroids = this.getCentroids();
+
+    // Reordena: avaliadas por RPI desc, não avaliadas no final
+    const assessed = currentApps
+      .filter(a => a.rpiScore !== null)
+      .sort((a, b) => (b.rpiScore as number) - (a.rpiScore as number));
+    const unassessed = currentApps.filter(a => a.rpiScore === null);
+    const sorted = [...assessed, ...unassessed];
+
+    this.applicationsSubject.next(sorted);
+    this.updateAggregates(sorted, centroids);
   }
 
   /**
-   * Restaura os dados padrão originais
+   * Recarrega a carteira do backend.
    */
   public resetToDefaults(): void {
     this.initializePortfolio();
   }
+
+  // ---------------------------------------------------------------------------
+  // Mapeamento: ApplicationResponse + RiskAssessmentResponse → ApplicationRisk
+  // ---------------------------------------------------------------------------
+
+  private mapToApplicationRisk(
+    app: ApplicationResponse,
+    assessment: RiskAssessmentResponse | null
+  ): ApplicationRisk {
+    const triggeredRules: TriggeredRule[] = (assessment?.triggeredRules ?? []).map(r => ({
+      code: r.ruleCode,
+      title: r.ruleCode,
+      description: r.description ?? '',
+      impact: r.effect ?? ''
+      // severity: omitido — não disponível no backend DTO
+    }));
+
+    return {
+      id: app.id,
+      code: app.code,
+      name: app.name,
+      category: app.category ?? '',
+      description: '',  // não presente no DTO do backend
+      criticalVulnerabilities: app.criticalVulnerabilities,
+      totalVulnerabilities: app.totalVulnerabilities,
+      businessCriticality: app.businessCriticality ?? 'MEDIA',
+      internetExposed: app.internetExposed,
+      incidentHistory: app.incidentHistory,
+      userCount: app.userCount,
+      daysSinceLastAudit: app.daysSinceLastAudit,
+      dataSensitivity: app.dataSensitivity ?? 'INTERNO',
+      rpiScore: assessment != null ? Number(assessment.rpiScore) : null,
+      priorityLevel: (assessment?.priority as PriorityLevel) ?? null,
+      priorityLabel: '',  // não presente no DTO do backend
+      // clusterId/clusterName/clusterColor serão sobrescritos pelo K-Means após o mapeamento
+      clusterId: 0,
+      clusterName: '',
+      clusterColor: '',
+      triggeredRules,
+      keyFactors: [],          // não presente no DTO do backend
+      recommendedActions: []   // não presente no DTO do backend
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Agregações
+  // ---------------------------------------------------------------------------
 
   private updateAggregates(apps: ApplicationRisk[], centroids: number[][]): void {
     const summary = this.analyticsEngine.calculateStatisticalSummary(apps);

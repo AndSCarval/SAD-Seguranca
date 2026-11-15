@@ -4,6 +4,7 @@ import br.com.sadseguranca.enums.PriorityLevel;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 public record RiskAssessmentDto(
@@ -13,6 +14,37 @@ public record RiskAssessmentDto(
     UUID methodologyVersionId,
     UUID clusterId,
     BigDecimal rpiScore,
+    PriorityLevel initialPriority,
     PriorityLevel priority,
+    Boolean technicalDebtAlert,
+    List<AssessmentRuleDto> triggeredRules,
     LocalDateTime createdAt
-) {}
+) {
+    /**
+     * Construtor de compatibilidade para chamadas que informam apenas os parâmetros básicos.
+     */
+    public RiskAssessmentDto(
+        UUID id,
+        UUID applicationId,
+        UUID assessedBy,
+        UUID methodologyVersionId,
+        UUID clusterId,
+        BigDecimal rpiScore,
+        PriorityLevel priority,
+        LocalDateTime createdAt
+    ) {
+        this(
+            id,
+            applicationId,
+            assessedBy,
+            methodologyVersionId,
+            clusterId,
+            rpiScore,
+            priority,
+            priority,
+            false,
+            List.of(),
+            createdAt
+        );
+    }
+}

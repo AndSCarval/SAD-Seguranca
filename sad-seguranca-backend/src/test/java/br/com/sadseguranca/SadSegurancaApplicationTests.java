@@ -1,9 +1,17 @@
 package br.com.sadseguranca;
 
+import br.com.sadseguranca.dto.RiskAssessmentDto;
+import br.com.sadseguranca.entity.Application;
+import br.com.sadseguranca.entity.AssessmentIndicator;
 import br.com.sadseguranca.entity.MethodologyVersion;
+import br.com.sadseguranca.entity.RiskAssessment;
 import br.com.sadseguranca.entity.RiskRule;
 import br.com.sadseguranca.entity.RiskWeight;
+import br.com.sadseguranca.enums.BusinessCriticality;
+import br.com.sadseguranca.enums.DataSensitivity;
+import br.com.sadseguranca.enums.PriorityLevel;
 import br.com.sadseguranca.repository.ApplicationRepository;
+import br.com.sadseguranca.repository.AssessmentIndicatorRepository;
 import br.com.sadseguranca.repository.ClusterRepository;
 import br.com.sadseguranca.repository.MethodologyVersionRepository;
 import br.com.sadseguranca.repository.RiskAssessmentRepository;
@@ -12,6 +20,7 @@ import br.com.sadseguranca.repository.RiskWeightRepository;
 import br.com.sadseguranca.repository.SimulationRepository;
 import br.com.sadseguranca.repository.UserRepository;
 import br.com.sadseguranca.service.MethodologyService;
+import br.com.sadseguranca.service.RiskAssessmentService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +31,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -57,7 +67,13 @@ class SadSegurancaApplicationTests {
     private RiskAssessmentRepository riskAssessmentRepository;
 
     @Autowired
+    private AssessmentIndicatorRepository assessmentIndicatorRepository;
+
+    @Autowired
     private SimulationRepository simulationRepository;
+
+    @Autowired
+    private RiskAssessmentService riskAssessmentService;
 
     @Test
     @DisplayName("Deve carregar o contexto da aplicacao e validar schema com Flyway e Hibernate")
@@ -78,7 +94,7 @@ class SadSegurancaApplicationTests {
             Integer.class
         );
         assertThat(migrationCount).isNotNull();
-        assertThat(migrationCount).isGreaterThanOrEqualTo(12);
+        assertThat(migrationCount).isGreaterThanOrEqualTo(13);
     }
 
     @Test
@@ -178,5 +194,96 @@ class SadSegurancaApplicationTests {
         Optional<RiskRule> r4 = riskRuleRepository.findByMethodologyVersionIdAndCode(version.getId(), "R4");
         assertThat(r4).isPresent();
         assertThat(r4.get().getName()).isEqualTo("Technical debt");
+    }
+
+    @Test
+    @DisplayName("Deve avaliar uma aplicação no banco contra a metodologia ativa e persistir histórico e snapshot")
+    void shouldEvaluateApplicationAgainstActiveMethodologyAndPersist() {
+        Application app = new Application();
+        app.setCode("APP-INT-EVAL-" + UUID.randomUUID().toString().substring(0, 8));
+        app.setName("Aplicação Teste Avaliação");
+        app.setCriticalVulnerabilities(5);
+        app.setBusinessCriticality(BusinessCriticality.VITAL);
+        app.setDataSensitivity(DataSensitivity.RESTRITO_LGPD);
+        app.setInternetExposed(true);
+        app.setTotalVulnerabilities(25);
+        app.setIncidentHistory(4);
+        app.setDaysSinceLastAudit(365);
+        app.setUserCount(50000);
+        app.setActive(true);
+
+        Application savedApp = applicationRepository.save(app);
+
+        RiskAssessmentDto assessmentDto = riskAssessmentService.evaluateApplication(savedApp.getId());
+
+        assertThat(assessmentDto).isNotNull();
+        assertThat(assessmentDto.rpiScore()).isEqualByComparingTo(new BigDecimal("100.0"));
+        assertThat(assessmentDto.initialPriority()).isEqualTo(PriorityLevel.P1);
+        assertThat(assessmentDto.priority()).isEqualTo(PriorityLevel.P1);
+        assertThat(assessmentDto.technicalDebtAlert()).isTrue();
+        assertThat(assessmentDto.triggeredRules()).hasSize(3);
+
+        Optional<RiskAssessment> assessmentOpt = riskAssessmentRepository.findById(assessmentDto.id());
+        assertThat(assessmentOpt).isPresent();
+        assertThat(assessmentOpt.get().getInitialPriority()).isEqualTo(PriorityLevel.P1);
+        assertThat(assessmentOpt.get().getPriority()).isEqualTo(PriorityLevel.P1);
+        assertThat(assessmentOpt.get().getTechnicalDebtAlert()).isTrue();
+
+        Integer ruleCount = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM assessment_rules WHERE assessment_id = ?",
+            Integer.class,
+            assessmentDto.id()
+        );
+        assertThat(ruleCount).isEqualTo(3);
+
+        Optional<AssessmentIndicator> indicatorOpt = assessmentIndicatorRepository.findById(assessmentDto.id());
+        assertThat(indicatorOpt).isPresent();
+        assertThat(indicatorOpt.get().getCriticalVulnerabilities()).isEqualTo(5);
+        assertThat(indicatorOpt.get().getBusinessCriticality()).isEqualTo(BusinessCriticality.VITAL);
+    }
+
+    @Test
+    @DisplayName("Deve persistir regras disparadas, initial_priority e final_priority com efeito de R2 (auditoria vencida)")
+    void shouldPersistTriggeredRulesAndInitialVsFinalPriority() {
+        Application app = new Application();
+        app.setCode("APP-RULE-EVAL-" + UUID.randomUUID().toString().substring(0, 8));
+        app.setName("Aplicação Teste Regras VITAL");
+        app.setCriticalVulnerabilities(0);
+        app.setBusinessCriticality(BusinessCriticality.VITAL);
+        app.setDataSensitivity(DataSensitivity.INTERNO);
+        app.setInternetExposed(false);
+        app.setTotalVulnerabilities(8);
+        app.setIncidentHistory(1);
+        app.setDaysSinceLastAudit(200); // R2 dispara (> 180 e VITAL)
+        app.setUserCount(500);
+        app.setActive(true);
+
+        Application savedApp = applicationRepository.save(app);
+
+        RiskAssessmentDto assessmentDto = riskAssessmentService.evaluateApplication(savedApp.getId());
+
+        assertThat(assessmentDto).isNotNull();
+        assertThat(assessmentDto.initialPriority()).isNotNull();
+        assertThat(assessmentDto.priority()).isNotNull();
+        // R2 eleva prioridade em 1 faixa
+        assertThat(assessmentDto.triggeredRules()).anyMatch(r -> "R2".equals(r.ruleCode()));
+        assertThat(assessmentDto.technicalDebtAlert()).isFalse();
+
+        // Verificar persistência direta no banco de dados
+        Map<String, Object> dbRow = jdbcTemplate.queryForMap(
+            "SELECT initial_priority, priority, technical_debt_alert FROM risk_assessments WHERE id = ?",
+            assessmentDto.id()
+        );
+        assertThat(dbRow.get("initial_priority")).isEqualTo(assessmentDto.initialPriority().name());
+        assertThat(dbRow.get("priority")).isEqualTo(assessmentDto.priority().name());
+        assertThat(dbRow.get("technical_debt_alert")).isEqualTo(false);
+
+        List<Map<String, Object>> ruleRows = jdbcTemplate.queryForList(
+            "SELECT rule_code, effect, description FROM assessment_rules WHERE assessment_id = ?",
+            assessmentDto.id()
+        );
+        assertThat(ruleRows).hasSize(1);
+        assertThat(ruleRows.getFirst().get("rule_code")).isEqualTo("R2");
+        assertThat(ruleRows.getFirst().get("effect")).isEqualTo("ELEVATED_PRIORITY");
     }
 }
