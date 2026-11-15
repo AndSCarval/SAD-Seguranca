@@ -1,6 +1,8 @@
 package br.com.sadseguranca.service;
 
+import br.com.sadseguranca.dto.AssessmentCriterionDto;
 import br.com.sadseguranca.entity.Application;
+import br.com.sadseguranca.entity.AssessmentIndicator;
 import br.com.sadseguranca.enums.BusinessCriticality;
 import br.com.sadseguranca.enums.DataSensitivity;
 import br.com.sadseguranca.enums.PriorityLevel;
@@ -9,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -171,6 +174,102 @@ public class RiskCalculationService {
     }
 
     /**
+     * Constrói o detalhamento dos 8 critérios oficiais da avaliação utilizando exclusivamente
+     * os indicadores do snapshot (AssessmentIndicator) e os pesos da metodologia vinculada à avaliação.
+     * Mantém 4 casas decimais em cada contribuição individual para preservar coerência com o RPI oficial
+     * ao somar e arredondar para 1 casa decimal.
+     */
+    public List<AssessmentCriterionDto> buildCriteriaBreakdown(AssessmentIndicator indicators, Map<String, BigDecimal> weights) {
+        if (indicators == null || weights == null || weights.isEmpty()) {
+            return List.of();
+        }
+
+        BigDecimal weightCritical = findWeight(weights, "critical_vulnerabilities", "criticalVulnerabilities");
+        BigDecimal weightBusinessCrit = findWeight(weights, "business_criticality", "businessCriticality");
+        BigDecimal weightDataSens = findWeight(weights, "data_sensitivity", "dataSensitivity");
+        BigDecimal weightInternet = findWeight(weights, "internet_exposure", "internet_exposed", "internetExposed");
+        BigDecimal weightTotalVulns = findWeight(weights, "total_vulnerabilities", "totalVulnerabilities");
+        BigDecimal weightIncidents = findWeight(weights, "incident_history", "incidentHistory");
+        BigDecimal weightAuditDays = findWeight(weights, "days_since_last_audit", "daysSinceLastAudit");
+        BigDecimal weightUsers = findWeight(weights, "user_count", "userCount");
+
+        if (weightCritical == null || weightBusinessCrit == null || weightDataSens == null || weightInternet == null
+            || weightTotalVulns == null || weightIncidents == null || weightAuditDays == null || weightUsers == null) {
+            return List.of();
+        }
+
+        return List.of(
+            buildCriterion(
+                "critical_vulnerabilities",
+                indicators.getCriticalVulnerabilities(),
+                normalizeCriticalVulnerabilities(indicators.getCriticalVulnerabilities()),
+                weightCritical
+            ),
+            buildCriterion(
+                "business_criticality",
+                indicators.getBusinessCriticality(),
+                normalizeBusinessCriticality(indicators.getBusinessCriticality()),
+                weightBusinessCrit
+            ),
+            buildCriterion(
+                "data_sensitivity",
+                indicators.getDataSensitivity(),
+                normalizeDataSensitivity(indicators.getDataSensitivity()),
+                weightDataSens
+            ),
+            buildCriterion(
+                "internet_exposure",
+                indicators.getInternetExposed(),
+                normalizeInternetExposed(indicators.getInternetExposed()),
+                weightInternet
+            ),
+            buildCriterion(
+                "total_vulnerabilities",
+                indicators.getTotalVulnerabilities(),
+                normalizeTotalVulnerabilities(indicators.getTotalVulnerabilities()),
+                weightTotalVulns
+            ),
+            buildCriterion(
+                "incident_history",
+                indicators.getIncidentHistory(),
+                normalizeIncidentHistory(indicators.getIncidentHistory()),
+                weightIncidents
+            ),
+            buildCriterion(
+                "days_since_last_audit",
+                indicators.getDaysSinceLastAudit(),
+                normalizeDaysSinceLastAudit(indicators.getDaysSinceLastAudit()),
+                weightAuditDays
+            ),
+            buildCriterion(
+                "user_count",
+                indicators.getUserCount(),
+                normalizeUserCount(indicators.getUserCount()),
+                weightUsers
+            )
+        );
+    }
+
+    private AssessmentCriterionDto buildCriterion(String indicatorCode,
+                                                  Object observedRawValue,
+                                                  BigDecimal normalizedValue,
+                                                  BigDecimal weight) {
+        String observedValue = observedRawValue != null ? String.valueOf(observedRawValue) : "";
+        BigDecimal contributionPoints = normalizedValue
+            .multiply(weight)
+            .multiply(BigDecimal.valueOf(100))
+            .setScale(4, RoundingMode.HALF_UP);
+
+        return new AssessmentCriterionDto(
+            indicatorCode,
+            observedValue,
+            normalizedValue,
+            weight,
+            contributionPoints
+        );
+    }
+
+    /**
      * Classifica a prioridade de risco com base no RPI:
      * - P1: RPI >= 75.0
      * - P2: RPI >= 55.0 e < 75.0
@@ -192,12 +291,20 @@ public class RiskCalculationService {
         }
     }
 
-    private BigDecimal getWeight(Map<String, BigDecimal> weights, String... keys) {
+    private BigDecimal findWeight(Map<String, BigDecimal> weights, String... keys) {
         for (String key : keys) {
             BigDecimal w = weights.get(key);
             if (w != null) {
                 return w;
             }
+        }
+        return null;
+    }
+
+    private BigDecimal getWeight(Map<String, BigDecimal> weights, String... keys) {
+        BigDecimal weight = findWeight(weights, keys);
+        if (weight != null) {
+            return weight;
         }
         throw new BusinessException("Peso não configurado na metodologia para o indicador: " + keys[0]);
     }

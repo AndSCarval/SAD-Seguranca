@@ -1,6 +1,8 @@
 package br.com.sadseguranca.service;
 
+import br.com.sadseguranca.dto.AssessmentCriterionDto;
 import br.com.sadseguranca.entity.Application;
+import br.com.sadseguranca.entity.AssessmentIndicator;
 import br.com.sadseguranca.enums.BusinessCriticality;
 import br.com.sadseguranca.enums.DataSensitivity;
 import br.com.sadseguranca.enums.PriorityLevel;
@@ -11,6 +13,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -226,5 +230,111 @@ class RiskCalculationServiceTest {
     void testClassifyPriorityNullThrowsException() {
         assertThatThrownBy(() -> calculationService.classifyPriority(null))
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // =========================================================================
+    // 4. Testes de Detalhamento de Critérios (criteriaBreakdown)
+    // =========================================================================
+
+    @Test
+    @DisplayName("Breakdown: deve retornar os 8 critérios com precisão de 4 casas decimais e soma coerente com RPI")
+    void testBuildCriteriaBreakdownMatchesOfficialRpi() {
+        Application app = new Application();
+        app.setCriticalVulnerabilities(2);
+        app.setBusinessCriticality(BusinessCriticality.ALTA);
+        app.setDataSensitivity(DataSensitivity.CONFIDENCIAL);
+        app.setInternetExposed(true);
+        app.setTotalVulnerabilities(10);
+        app.setIncidentHistory(1);
+        app.setDaysSinceLastAudit(100);
+        app.setUserCount(1000);
+
+        AssessmentIndicator indicatorSnapshot = new AssessmentIndicator();
+        indicatorSnapshot.setCriticalVulnerabilities(2);
+        indicatorSnapshot.setBusinessCriticality(BusinessCriticality.ALTA);
+        indicatorSnapshot.setDataSensitivity(DataSensitivity.CONFIDENCIAL);
+        indicatorSnapshot.setInternetExposed(true);
+        indicatorSnapshot.setTotalVulnerabilities(10);
+        indicatorSnapshot.setIncidentHistory(1);
+        indicatorSnapshot.setDaysSinceLastAudit(100);
+        indicatorSnapshot.setUserCount(1000);
+
+        BigDecimal officialRpi = calculationService.calculateRpi(app, standardWeights);
+        List<AssessmentCriterionDto> breakdown = calculationService.buildCriteriaBreakdown(indicatorSnapshot, standardWeights);
+
+        assertThat(breakdown).hasSize(8);
+        assertThat(breakdown).extracting(AssessmentCriterionDto::indicatorCode).containsExactly(
+            "critical_vulnerabilities",
+            "business_criticality",
+            "data_sensitivity",
+            "internet_exposure",
+            "total_vulnerabilities",
+            "incident_history",
+            "days_since_last_audit",
+            "user_count"
+        );
+
+        assertThat(breakdown.get(5).indicatorCode()).isEqualTo("incident_history");
+        assertThat(breakdown.get(5).observedValue()).isEqualTo("1");
+        assertThat(breakdown.get(5).weight()).isEqualByComparingTo(new BigDecimal("0.10"));
+        assertThat(breakdown.get(5).contributionPoints()).isEqualByComparingTo(new BigDecimal("2.5000"));
+
+        assertThat(breakdown.get(7).indicatorCode()).isEqualTo("user_count");
+        assertThat(breakdown.get(7).observedValue()).isEqualTo("1000");
+        assertThat(breakdown.get(7).weight()).isEqualByComparingTo(new BigDecimal("0.05"));
+        assertThat(breakdown.get(7).contributionPoints()).isEqualByComparingTo(new BigDecimal("2.5000"));
+
+        breakdown.forEach(c -> assertThat(c.contributionPoints().scale()).isEqualTo(4));
+
+        BigDecimal sumRoundedToOneDecimal = breakdown.stream()
+            .map(AssessmentCriterionDto::contributionPoints)
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(1, RoundingMode.HALF_UP);
+
+        assertThat(sumRoundedToOneDecimal).isEqualByComparingTo(officialRpi);
+    }
+
+    @Test
+    @DisplayName("Breakdown: valores mínimos devem somar 9.2500 e arredondar para 9.3 como o RPI oficial")
+    void testBuildCriteriaBreakdownMinimumRoundingCoherence() {
+        Application minApp = new Application();
+        minApp.setCriticalVulnerabilities(0);
+        minApp.setBusinessCriticality(BusinessCriticality.BAIXA);
+        minApp.setDataSensitivity(DataSensitivity.PUBLICO);
+        minApp.setInternetExposed(false);
+        minApp.setTotalVulnerabilities(0);
+        minApp.setIncidentHistory(0);
+        minApp.setDaysSinceLastAudit(0);
+        minApp.setUserCount(10);
+
+        AssessmentIndicator snapshot = new AssessmentIndicator();
+        snapshot.setCriticalVulnerabilities(0);
+        snapshot.setBusinessCriticality(BusinessCriticality.BAIXA);
+        snapshot.setDataSensitivity(DataSensitivity.PUBLICO);
+        snapshot.setInternetExposed(false);
+        snapshot.setTotalVulnerabilities(0);
+        snapshot.setIncidentHistory(0);
+        snapshot.setDaysSinceLastAudit(0);
+        snapshot.setUserCount(10);
+
+        BigDecimal officialRpi = calculationService.calculateRpi(minApp, standardWeights);
+        List<AssessmentCriterionDto> breakdown = calculationService.buildCriteriaBreakdown(snapshot, standardWeights);
+
+        BigDecimal exactSum = breakdown.stream()
+            .map(AssessmentCriterionDto::contributionPoints)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        assertThat(exactSum).isEqualByComparingTo(new BigDecimal("9.2500"));
+        assertThat(exactSum.setScale(1, RoundingMode.HALF_UP)).isEqualByComparingTo(officialRpi);
+    }
+
+    @Test
+    @DisplayName("Breakdown: deve retornar lista vazia quando snapshot ou pesos estiverem ausentes")
+    void testBuildCriteriaBreakdownReturnsEmptyForMissingHistoricalData() {
+        AssessmentIndicator snapshot = new AssessmentIndicator();
+        assertThat(calculationService.buildCriteriaBreakdown(null, standardWeights)).isEmpty();
+        assertThat(calculationService.buildCriteriaBreakdown(snapshot, null)).isEmpty();
+        assertThat(calculationService.buildCriteriaBreakdown(snapshot, Map.of())).isEmpty();
+        assertThat(calculationService.buildCriteriaBreakdown(snapshot, Map.of("critical_vulnerabilities", new BigDecimal("0.25")))).isEmpty();
     }
 }

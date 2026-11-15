@@ -1,5 +1,6 @@
 package br.com.sadseguranca.service;
 
+import br.com.sadseguranca.dto.AssessmentCriterionDto;
 import br.com.sadseguranca.dto.RiskAssessmentDto;
 import br.com.sadseguranca.entity.Application;
 import br.com.sadseguranca.entity.AssessmentIndicator;
@@ -27,6 +28,7 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,6 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -106,6 +110,9 @@ class RiskAssessmentServiceTest {
             new RiskWeight(UUID.randomUUID(), methodologyVersion, "days_since_last_audit", new BigDecimal("0.0500")),
             new RiskWeight(UUID.randomUUID(), methodologyVersion, "user_count", new BigDecimal("0.0500"))
         );
+
+        lenient().when(riskCalculationService.buildCriteriaBreakdown(any(), any()))
+            .thenAnswer(inv -> new RiskCalculationService().buildCriteriaBreakdown(inv.getArgument(0), inv.getArgument(1)));
     }
 
     @Test
@@ -345,5 +352,92 @@ class RiskAssessmentServiceTest {
         assertThat(result.priority()).isEqualTo(PriorityLevel.P4);
         assertThat(result.triggeredRules()).hasSize(1);
         assertThat(result.triggeredRules().getFirst().ruleCode()).isEqualTo("R3");
+    }
+
+    @Test
+    @DisplayName("Deve expor criteriaBreakdown com os 8 critérios do snapshot usando os pesos da metodologia vinculada à avaliação")
+    void shouldBuildCriteriaBreakdownUsingAssessmentMethodologyVersionAndSnapshot() {
+        UUID assessmentId = UUID.randomUUID();
+        UUID oldVersionId = UUID.randomUUID();
+        MethodologyVersion oldVersion = new MethodologyVersion();
+        oldVersion.setId(oldVersionId);
+        oldVersion.setVersion("0.9.0");
+        oldVersion.setActive(false);
+
+        List<RiskWeight> oldWeights = List.of(
+            new RiskWeight(UUID.randomUUID(), oldVersion, "critical_vulnerabilities", new BigDecimal("0.3000")),
+            new RiskWeight(UUID.randomUUID(), oldVersion, "business_criticality", new BigDecimal("0.2000")),
+            new RiskWeight(UUID.randomUUID(), oldVersion, "data_sensitivity", new BigDecimal("0.1500")),
+            new RiskWeight(UUID.randomUUID(), oldVersion, "internet_exposure", new BigDecimal("0.1000")),
+            new RiskWeight(UUID.randomUUID(), oldVersion, "total_vulnerabilities", new BigDecimal("0.1000")),
+            new RiskWeight(UUID.randomUUID(), oldVersion, "incident_history", new BigDecimal("0.0500")),
+            new RiskWeight(UUID.randomUUID(), oldVersion, "days_since_last_audit", new BigDecimal("0.0500")),
+            new RiskWeight(UUID.randomUUID(), oldVersion, "user_count", new BigDecimal("0.0500"))
+        );
+
+        // Estado atual da aplicação foi alterado após a avaliação
+        application.setCriticalVulnerabilities(0);
+        application.setUserCount(10);
+
+        // Snapshot preservado na avaliação histórica
+        AssessmentIndicator snapshot = new AssessmentIndicator();
+        snapshot.setCriticalVulnerabilities(5);
+        snapshot.setBusinessCriticality(BusinessCriticality.VITAL);
+        snapshot.setDataSensitivity(DataSensitivity.CONFIDENCIAL);
+        snapshot.setInternetExposed(true);
+        snapshot.setTotalVulnerabilities(10);
+        snapshot.setIncidentHistory(2);
+        snapshot.setDaysSinceLastAudit(180);
+        snapshot.setUserCount(50000);
+
+        RiskAssessment assessment = new RiskAssessment();
+        assessment.setId(assessmentId);
+        assessment.setApplication(application);
+        assessment.setMethodologyVersion(oldVersion);
+        assessment.setRpiScore(new BigDecimal("85.2"));
+        assessment.setPriority(PriorityLevel.P1);
+        assessment.setIndicators(snapshot);
+
+        when(riskAssessmentRepository.findById(assessmentId)).thenReturn(Optional.of(assessment));
+        when(riskWeightRepository.findByMethodologyVersionId(oldVersionId)).thenReturn(oldWeights);
+
+        RiskAssessmentDto result = riskAssessmentService.findById(assessmentId);
+
+        verify(methodologyService, never()).getActiveMethodologyVersion();
+        verify(riskWeightRepository).findByMethodologyVersionId(oldVersionId);
+
+        assertThat(result.criteriaBreakdown()).hasSize(8);
+        assertThat(result.criteriaBreakdown().get(0).indicatorCode()).isEqualTo("critical_vulnerabilities");
+        assertThat(result.criteriaBreakdown().get(0).observedValue()).isEqualTo("5");
+        assertThat(result.criteriaBreakdown().get(0).weight()).isEqualByComparingTo(new BigDecimal("0.3000"));
+        assertThat(result.criteriaBreakdown().get(0).contributionPoints()).isEqualByComparingTo(new BigDecimal("30.0000"));
+        assertThat(result.criteriaBreakdown().get(7).indicatorCode()).isEqualTo("user_count");
+        assertThat(result.criteriaBreakdown().get(7).observedValue()).isEqualTo("50000");
+
+        BigDecimal sum = result.criteriaBreakdown().stream()
+            .map(AssessmentCriterionDto::contributionPoints)
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(1, RoundingMode.HALF_UP);
+        assertThat(sum).isEqualByComparingTo(new BigDecimal("85.2"));
+    }
+
+    @Test
+    @DisplayName("Deve consultar avaliação histórica sem snapshot retornando criteriaBreakdown vazio sem usar dados atuais")
+    void shouldConsultHistoricalAssessmentWithoutSnapshotReturningEmptyBreakdown() {
+        UUID assessmentId = UUID.randomUUID();
+        RiskAssessment legacyAssessment = new RiskAssessment();
+        legacyAssessment.setId(assessmentId);
+        legacyAssessment.setApplication(application);
+        legacyAssessment.setMethodologyVersion(methodologyVersion);
+        legacyAssessment.setRpiScore(new BigDecimal("52.0"));
+        legacyAssessment.setPriority(PriorityLevel.P3);
+        legacyAssessment.setIndicators(null);
+
+        when(riskAssessmentRepository.findById(assessmentId)).thenReturn(Optional.of(legacyAssessment));
+
+        RiskAssessmentDto result = riskAssessmentService.findById(assessmentId);
+
+        assertThat(result.rpiScore()).isEqualByComparingTo(new BigDecimal("52.0"));
+        assertThat(result.criteriaBreakdown()).isEmpty();
     }
 }

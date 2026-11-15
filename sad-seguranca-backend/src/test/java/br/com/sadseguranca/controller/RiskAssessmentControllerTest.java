@@ -1,5 +1,6 @@
 package br.com.sadseguranca.controller;
 
+import br.com.sadseguranca.dto.AssessmentCriterionDto;
 import br.com.sadseguranca.dto.AssessmentRequest;
 import br.com.sadseguranca.dto.AssessmentRuleDto;
 import br.com.sadseguranca.dto.RiskAssessmentDto;
@@ -231,5 +232,54 @@ class RiskAssessmentControllerTest {
             .andExpect(jsonPath("$.triggeredRules[0].effect", is("FORCED_P1")))
             .andExpect(jsonPath("$.triggeredRules[1].ruleCode", is("R4")))
             .andExpect(jsonPath("$.triggeredRules[1].effect", is("TECHNICAL_DEBT_ALERT")));
+    }
+
+    @Test
+    @DisplayName("GET /api/assessments/{id} deve expor criteriaBreakdown com os campos oficiais de cada critério")
+    void shouldExposeCriteriaBreakdownInJson() throws Exception {
+        UUID assessmentId = UUID.randomUUID();
+        UUID applicationId = UUID.randomUUID();
+        UUID methodologyId = UUID.randomUUID();
+
+        List<AssessmentCriterionDto> breakdown = List.of(
+            new AssessmentCriterionDto("critical_vulnerabilities", "2", new BigDecimal("0.400000"), new BigDecimal("0.2500"), new BigDecimal("10.0000")),
+            new AssessmentCriterionDto("business_criticality", "ALTA", new BigDecimal("0.75"), new BigDecimal("0.2000"), new BigDecimal("15.0000")),
+            new AssessmentCriterionDto("data_sensitivity", "CONFIDENCIAL", new BigDecimal("0.75"), new BigDecimal("0.1500"), new BigDecimal("11.2500")),
+            new AssessmentCriterionDto("internet_exposure", "true", new BigDecimal("1"), new BigDecimal("0.1000"), new BigDecimal("10.0000")),
+            new AssessmentCriterionDto("total_vulnerabilities", "10", new BigDecimal("0.400000"), new BigDecimal("0.1000"), new BigDecimal("4.0000")),
+            new AssessmentCriterionDto("incident_history", "1", new BigDecimal("0.250000"), new BigDecimal("0.1000"), new BigDecimal("2.5000")),
+            new AssessmentCriterionDto("days_since_last_audit", "73", new BigDecimal("0.200000"), new BigDecimal("0.0500"), new BigDecimal("1.0000")),
+            new AssessmentCriterionDto("user_count", "1000", new BigDecimal("0.5"), new BigDecimal("0.0500"), new BigDecimal("2.5000"))
+        );
+
+        RiskAssessmentDto dto = new RiskAssessmentDto(
+            assessmentId,
+            applicationId,
+            null,
+            methodologyId,
+            null,
+            new BigDecimal("56.3"),
+            PriorityLevel.P2,
+            PriorityLevel.P2,
+            false,
+            List.of(),
+            breakdown,
+            LocalDateTime.now()
+        );
+
+        when(riskAssessmentService.findById(assessmentId)).thenReturn(dto);
+
+        mockMvc.perform(get("/api/assessments/{id}", assessmentId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.criteriaBreakdown", hasSize(8)))
+            .andExpect(jsonPath("$.criteriaBreakdown[0].indicatorCode", is("critical_vulnerabilities")))
+            .andExpect(jsonPath("$.criteriaBreakdown[0].observedValue", is("2")))
+            .andExpect(jsonPath("$.criteriaBreakdown[0].weight", is(0.25)))
+            .andExpect(jsonPath("$.criteriaBreakdown[0].contributionPoints", is(10.0)))
+            .andExpect(jsonPath("$.criteriaBreakdown[5].indicatorCode", is("incident_history")))
+            .andExpect(jsonPath("$.criteriaBreakdown[5].contributionPoints", is(2.5)))
+            .andExpect(jsonPath("$.criteriaBreakdown[7].indicatorCode", is("user_count")))
+            .andExpect(jsonPath("$.criteriaBreakdown[7].observedValue", is("1000")))
+            .andExpect(jsonPath("$.criteriaBreakdown[7].contributionPoints", is(2.5)));
     }
 }

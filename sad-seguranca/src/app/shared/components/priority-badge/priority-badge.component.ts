@@ -69,6 +69,15 @@ import { PriorityLevel } from '../../../core/models/application-risk.model';
         background: #10b981;
       }
     }
+
+    .badge-neutral {
+      background: rgba(100, 116, 139, 0.15);
+      color: #94a3b8;
+      border: 1px solid rgba(100, 116, 139, 0.4);
+      .indicator-dot {
+        background: #64748b;
+      }
+    }
   `]
 })
 export class PriorityBadgeComponent {
@@ -81,18 +90,19 @@ export class PriorityBadgeComponent {
       case 'P2': return 'badge-p2';
       case 'P3': return 'badge-p3';
       case 'P4': return 'badge-p4';
-      default: return 'badge-p4';
+      default: return 'badge-neutral';
     }
   }
 
   getLabel(): string {
+    if (!this.priority) return 'Não avaliada';
     if (this.showShortLabel) return this.priority;
     switch (this.priority) {
       case 'P1': return 'P1 - Crítica';
       case 'P2': return 'P2 - Alta';
       case 'P3': return 'P3 - Média';
       case 'P4': return 'P4 - Baixa';
-      default: return this.priority;
+      default: return 'Não avaliada';
     }
   }
 }

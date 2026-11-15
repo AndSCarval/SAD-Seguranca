@@ -48,7 +48,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
             <label for="appSelect">Aplicação em análise</label>
             <select id="appSelect" [(ngModel)]="selectedAppId" (change)="onAppChange()" class="select-field highlight-select">
               <option *ngFor="let app of applications" [value]="app.id">
-                {{ app.name }} ({{ app.category }}) — Prioridade: {{ app.priorityLevel }}
+                {{ app.name }} ({{ app.category }}) — Prioridade: {{ app.priorityLevel ?? 'Não avaliada' }}
               </option>
             </select>
           </div>
@@ -183,19 +183,22 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
               <div class="comp-values">
                 <div class="comp-side">
                   <span class="state-tag">Atual</span>
-                  <span class="val-num">{{ baselineApp.rpiScore }}</span>
+                  <span class="val-num">{{ baselineApp.rpiScore !== null ? baselineApp.rpiScore : '—' }}</span>
                 </div>
                 <span class="comp-arrow">➔</span>
                 <div class="comp-side">
                   <span class="state-tag">Simulado</span>
-                  <span class="val-num" [class.improved]="simulatedApp.rpiScore < baselineApp.rpiScore" [class.worsened]="simulatedApp.rpiScore > baselineApp.rpiScore">
-                    {{ simulatedApp.rpiScore }}
+                  <span class="val-num" [class.improved]="isRpiImproved" [class.worsened]="isRpiWorsened">
+                    {{ simulatedApp.rpiScore !== null ? simulatedApp.rpiScore : '—' }}
                   </span>
                 </div>
               </div>
-              <div class="delta-tag" [class.good]="scoreDelta < 0" [class.bad]="scoreDelta > 0">
+              <div class="delta-tag" [class.good]="scoreDelta < 0" [class.bad]="scoreDelta > 0" *ngIf="baselineApp.rpiScore !== null; else noOfficialScore">
                 {{ scoreDelta > 0 ? '+' + scoreDelta : scoreDelta }} pts
               </div>
+              <ng-template #noOfficialScore>
+                <div class="delta-tag">Aplicação ainda não possui avaliação oficial</div>
+              </ng-template>
             </div>
 
             <!-- Prioridade -->
@@ -212,8 +215,11 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
                   <app-priority-badge [priority]="simulatedApp.priorityLevel"></app-priority-badge>
                 </div>
               </div>
-              <span class="prio-change-text" *ngIf="simulatedApp.priorityLevel !== baselineApp.priorityLevel">
+              <span class="prio-change-text" *ngIf="baselineApp.priorityLevel !== null && simulatedApp.priorityLevel !== baselineApp.priorityLevel">
                 Alteração de prioridade
+              </span>
+              <span class="prio-change-text" *ngIf="baselineApp.priorityLevel === null">
+                Aplicação ainda não possui avaliação oficial
               </span>
             </div>
           </div>
@@ -737,7 +743,7 @@ export class SimulationComponent implements OnInit {
       this.route.queryParams.subscribe(params => {
         if (params['id'] && this.applications.some(a => a.id === params['id'])) {
           this.selectedAppId = params['id'];
-        } else if (!this.selectedAppId && this.applications.length > 0) {
+        } else if ((!this.selectedAppId || !this.applications.some(a => a.id === this.selectedAppId)) && this.applications.length > 0) {
           this.selectedAppId = this.applications[0].id;
         }
         this.loadApplication();
@@ -763,9 +769,22 @@ export class SimulationComponent implements OnInit {
     this.simulatedApp = this.appDataService.simulateApplication(this.simulatedApp);
   }
 
+  get isRpiImproved(): boolean {
+    if (!this.baselineApp || !this.simulatedApp) return false;
+    if (this.baselineApp.rpiScore === null || this.simulatedApp.rpiScore === null) return false;
+    return this.simulatedApp.rpiScore < this.baselineApp.rpiScore;
+  }
+
+  get isRpiWorsened(): boolean {
+    if (!this.baselineApp || !this.simulatedApp) return false;
+    if (this.baselineApp.rpiScore === null || this.simulatedApp.rpiScore === null) return false;
+    return this.simulatedApp.rpiScore > this.baselineApp.rpiScore;
+  }
+
   get scoreDelta(): number {
     if (!this.baselineApp || !this.simulatedApp) return 0;
-    return Math.round(((this.simulatedApp.rpiScore ?? 0) - (this.baselineApp.rpiScore ?? 0)) * 10) / 10;
+    if (this.baselineApp.rpiScore === null || this.simulatedApp.rpiScore === null) return 0;
+    return Math.round((this.simulatedApp.rpiScore - this.baselineApp.rpiScore) * 10) / 10;
   }
 
   toggleSecondary(): void {
@@ -797,14 +816,16 @@ export class SimulationComponent implements OnInit {
 
   applyScenarioToPortfolio(): void {
     if (!this.simulatedApp) return;
-    this.baselineApp = JSON.parse(JSON.stringify(this.simulatedApp));
-    alert(`Cenário para "${this.simulatedApp.name}" aplicado localmente na sessão de simulação (a carteira oficial permanece inalterada).`);
+    alert(`Simulação local concluída para "${this.simulatedApp.name}". O cenário simulado não altera a carteira oficial do backend.`);
   }
 
   getConciseSummary(): string {
     if (!this.baselineApp || !this.simulatedApp) return '';
+    if (this.baselineApp.rpiScore === null || this.baselineApp.priorityLevel === null) {
+      return `A aplicação ainda não possui avaliação oficial. Na simulação local, obteve prioridade ${this.simulatedApp.priorityLevel} e RPI ${this.simulatedApp.rpiScore}.`;
+    }
     if (this.simulatedApp.priorityLevel !== this.baselineApp.priorityLevel) {
-      return `A prioridade foi alterada de ${this.baselineApp.priorityLevel ?? 'Não avaliada'} para ${this.simulatedApp.priorityLevel} devido à variação de ${this.scoreDelta} pontos no RPI e reavaliação das salvaguardas.`;
+      return `A prioridade foi alterada de ${this.baselineApp.priorityLevel} para ${this.simulatedApp.priorityLevel} devido à variação de ${this.scoreDelta} pontos no RPI e reavaliação das salvaguardas.`;
     }
     return `A prioridade permaneceu em ${this.simulatedApp.priorityLevel}. O RPI variou em ${this.scoreDelta} pontos.`;
   }

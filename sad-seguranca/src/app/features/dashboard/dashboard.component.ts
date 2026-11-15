@@ -52,10 +52,10 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
           <div class="kpi-card">
             <span class="kpi-title">Distribuição por Prioridade</span>
             <div class="priority-mini-bar">
-              <div class="bar-seg p1" [style.width.%]="(summary.priorityDistribution.P1 / summary.totalApplications) * 100" title="P1 - Crítica"></div>
-              <div class="bar-seg p2" [style.width.%]="(summary.priorityDistribution.P2 / summary.totalApplications) * 100" title="P2 - Alta"></div>
-              <div class="bar-seg p3" [style.width.%]="(summary.priorityDistribution.P3 / summary.totalApplications) * 100" title="P3 - Média"></div>
-              <div class="bar-seg p4" [style.width.%]="(summary.priorityDistribution.P4 / summary.totalApplications) * 100" title="P4 - Baixa"></div>
+              <div class="bar-seg p1" [style.width.%]="summary.assessedApplications > 0 ? (summary.priorityDistribution.P1 / summary.assessedApplications) * 100 : 0" title="P1 - Crítica"></div>
+              <div class="bar-seg p2" [style.width.%]="summary.assessedApplications > 0 ? (summary.priorityDistribution.P2 / summary.assessedApplications) * 100 : 0" title="P2 - Alta"></div>
+              <div class="bar-seg p3" [style.width.%]="summary.assessedApplications > 0 ? (summary.priorityDistribution.P3 / summary.assessedApplications) * 100 : 0" title="P3 - Média"></div>
+              <div class="bar-seg p4" [style.width.%]="summary.assessedApplications > 0 ? (summary.priorityDistribution.P4 / summary.assessedApplications) * 100 : 0" title="P4 - Baixa"></div>
             </div>
             <div class="priority-legend">
               <span class="leg-item"><span class="dot p1"></span>P1: {{ summary.priorityDistribution.P1 }}</span>
@@ -163,7 +163,7 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
                   <span class="rpi-score-val">{{ app.rpiScore !== null ? app.rpiScore : '—' }}</span>
                 </td>
                 <td>
-                  <app-priority-badge [priority]="app.priorityLevel ?? 'P4'"></app-priority-badge>
+                  <app-priority-badge [priority]="app.priorityLevel"></app-priority-badge>
                 </td>
                 <td style="text-align: right;">
                   <div class="table-actions">

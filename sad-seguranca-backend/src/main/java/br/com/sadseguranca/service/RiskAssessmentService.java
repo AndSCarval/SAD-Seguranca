@@ -1,5 +1,6 @@
 package br.com.sadseguranca.service;
 
+import br.com.sadseguranca.dto.AssessmentCriterionDto;
 import br.com.sadseguranca.dto.RiskAssessmentDto;
 import br.com.sadseguranca.dto.RuleEvaluationResult;
 import br.com.sadseguranca.entity.Application;
@@ -69,14 +70,14 @@ public class RiskAssessmentService {
     public RiskAssessmentDto findById(UUID id) {
         RiskAssessment assessment = riskAssessmentRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Avaliação de risco não encontrada para o ID: " + id));
-        return riskAssessmentMapper.toDto(assessment);
+        return mapWithBreakdown(assessment);
     }
 
     public List<RiskAssessmentDto> getHistoryByApplicationId(UUID applicationId) {
         ensureApplicationExistsAndActive(applicationId);
         return riskAssessmentRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId)
             .stream()
-            .map(riskAssessmentMapper::toDto)
+            .map(this::mapWithBreakdown)
             .toList();
     }
 
@@ -84,7 +85,7 @@ public class RiskAssessmentService {
         ensureApplicationExistsAndActive(applicationId);
         RiskAssessment assessment = riskAssessmentRepository.findFirstByApplicationIdOrderByCreatedAtDesc(applicationId)
             .orElseThrow(() -> new ResourceNotFoundException("Nenhuma avaliação encontrada para a aplicação: " + applicationId));
-        return riskAssessmentMapper.toDto(assessment);
+        return mapWithBreakdown(assessment);
     }
 
     /**
@@ -147,7 +148,11 @@ public class RiskAssessmentService {
         RiskAssessment saved = riskAssessmentRepository.save(assessment);
         applicationRepository.save(application);
 
-        return riskAssessmentMapper.toDto(saved);
+        List<AssessmentCriterionDto> criteriaBreakdown = riskCalculationService.buildCriteriaBreakdown(
+            saved.getIndicators(),
+            weightsMap
+        );
+        return riskAssessmentMapper.toDto(saved, criteriaBreakdown);
     }
 
     /**
@@ -206,6 +211,34 @@ public class RiskAssessmentService {
         applicationRepository.save(application);
 
         return savedAssessment;
+    }
+
+    private RiskAssessmentDto mapWithBreakdown(RiskAssessment assessment) {
+        if (assessment == null) {
+            return riskAssessmentMapper.toDto(null);
+        }
+
+        if (assessment.getIndicators() == null
+            || assessment.getMethodologyVersion() == null
+            || assessment.getMethodologyVersion().getId() == null) {
+            return riskAssessmentMapper.toDto(assessment, List.of());
+        }
+
+        List<RiskWeight> weightsList = riskWeightRepository.findByMethodologyVersionId(
+            assessment.getMethodologyVersion().getId()
+        );
+        if (weightsList == null || weightsList.isEmpty()) {
+            return riskAssessmentMapper.toDto(assessment, List.of());
+        }
+
+        Map<String, BigDecimal> weightsMap = weightsList.stream()
+            .collect(Collectors.toMap(RiskWeight::getIndicatorCode, RiskWeight::getWeight));
+
+        List<AssessmentCriterionDto> breakdown = riskCalculationService.buildCriteriaBreakdown(
+            assessment.getIndicators(),
+            weightsMap
+        );
+        return riskAssessmentMapper.toDto(assessment, breakdown);
     }
 
     private Application ensureApplicationExistsAndActive(UUID applicationId) {

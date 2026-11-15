@@ -1,5 +1,6 @@
 package br.com.sadseguranca;
 
+import br.com.sadseguranca.dto.AssessmentCriterionDto;
 import br.com.sadseguranca.dto.RiskAssessmentDto;
 import br.com.sadseguranca.entity.Application;
 import br.com.sadseguranca.entity.AssessmentIndicator;
@@ -28,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -285,5 +287,57 @@ class SadSegurancaApplicationTests {
         assertThat(ruleRows).hasSize(1);
         assertThat(ruleRows.getFirst().get("rule_code")).isEqualTo("R2");
         assertThat(ruleRows.getFirst().get("effect")).isEqualTo("ELEVATED_PRIORITY");
+    }
+
+    @Test
+    @DisplayName("Deve retornar criteriaBreakdown dos 8 critérios vinculado ao snapshot mesmo após alteração cadastral da aplicação")
+    void shouldPreserveSnapshotCriteriaBreakdownAfterApplicationMutation() {
+        Application app = new Application();
+        app.setCode("APP-SNAP-EVAL-" + UUID.randomUUID().toString().substring(0, 8));
+        app.setName("Aplicação Teste Snapshot Breakdown");
+        app.setCriticalVulnerabilities(3);
+        app.setBusinessCriticality(BusinessCriticality.ALTA);
+        app.setDataSensitivity(DataSensitivity.CONFIDENCIAL);
+        app.setInternetExposed(true);
+        app.setTotalVulnerabilities(12);
+        app.setIncidentHistory(2);
+        app.setDaysSinceLastAudit(90);
+        app.setUserCount(15000);
+        app.setActive(true);
+
+        Application savedApp = applicationRepository.save(app);
+
+        RiskAssessmentDto evaluated = riskAssessmentService.evaluateApplication(savedApp.getId());
+        assertThat(evaluated.criteriaBreakdown()).hasSize(8);
+
+        BigDecimal evaluatedSum = evaluated.criteriaBreakdown().stream()
+            .map(AssessmentCriterionDto::contributionPoints)
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(1, RoundingMode.HALF_UP);
+        assertThat(evaluatedSum).isEqualByComparingTo(evaluated.rpiScore());
+
+        // Altera indicadores atuais da aplicação após a avaliação
+        savedApp.setCriticalVulnerabilities(0);
+        savedApp.setBusinessCriticality(BusinessCriticality.BAIXA);
+        savedApp.setDataSensitivity(DataSensitivity.PUBLICO);
+        savedApp.setInternetExposed(false);
+        savedApp.setTotalVulnerabilities(1);
+        savedApp.setIncidentHistory(0);
+        savedApp.setDaysSinceLastAudit(5);
+        savedApp.setUserCount(20);
+        applicationRepository.save(savedApp);
+
+        RiskAssessmentDto consulted = riskAssessmentService.getLatestByApplicationId(savedApp.getId());
+        assertThat(consulted.criteriaBreakdown()).hasSize(8);
+        assertThat(consulted.criteriaBreakdown().get(0).observedValue()).isEqualTo("3");
+        assertThat(consulted.criteriaBreakdown().get(1).observedValue()).isEqualTo("ALTA");
+        assertThat(consulted.criteriaBreakdown().get(5).observedValue()).isEqualTo("2");
+        assertThat(consulted.criteriaBreakdown().get(7).observedValue()).isEqualTo("15000");
+
+        BigDecimal consultedSum = consulted.criteriaBreakdown().stream()
+            .map(AssessmentCriterionDto::contributionPoints)
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(1, RoundingMode.HALF_UP);
+        assertThat(consultedSum).isEqualByComparingTo(consulted.rpiScore());
     }
 }

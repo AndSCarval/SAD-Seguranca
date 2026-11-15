@@ -1,5 +1,6 @@
 package br.com.sadseguranca.mapper;
 
+import br.com.sadseguranca.dto.AssessmentCriterionDto;
 import br.com.sadseguranca.dto.AssessmentRuleDto;
 import br.com.sadseguranca.dto.RiskAssessmentDto;
 import br.com.sadseguranca.entity.AssessmentRule;
@@ -12,6 +13,10 @@ import java.util.List;
 public class RiskAssessmentMapper {
 
     public RiskAssessmentDto toDto(RiskAssessment entity) {
+        return toDto(entity, List.of());
+    }
+
+    public RiskAssessmentDto toDto(RiskAssessment entity, List<AssessmentCriterionDto> criteriaBreakdown) {
         if (entity == null) {
             return null;
         }
@@ -20,6 +25,10 @@ public class RiskAssessmentMapper {
             ? entity.getRules().stream()
                 .map(this::toRuleDto)
                 .toList()
+            : List.of();
+
+        List<AssessmentCriterionDto> breakdown = criteriaBreakdown != null
+            ? criteriaBreakdown
             : List.of();
 
         return new RiskAssessmentDto(
@@ -33,6 +42,7 @@ public class RiskAssessmentMapper {
             entity.getPriority(),
             Boolean.TRUE.equals(entity.getTechnicalDebtAlert()),
             ruleDtos,
+            breakdown,
             entity.getCreatedAt()
         );
     }

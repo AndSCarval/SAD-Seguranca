@@ -36,7 +36,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
         <label for="appSelector">SELECIONE A APLICAÇÃO:</label>
         <select id="appSelector" [(ngModel)]="selectedAppId" (change)="onAppChange()" class="select-app">
           <option *ngFor="let app of applications" [value]="app.id">
-            {{ app.name }} — Prioridade: {{ app.priorityLevel }} (RPI: {{ app.rpiScore }})
+            {{ app.name }} — Prioridade: {{ app.priorityLevel ?? 'Não avaliada' }} (RPI: {{ app.rpiScore !== null ? app.rpiScore : '—' }})
           </option>
         </select>
       </div>
@@ -49,7 +49,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
             <div class="app-identity">
               <span class="report-badge">RELATÓRIO DE DECISÃO DE RISCO</span>
               <h2>{{ currentApp.name }}</h2>
-              <span class="app-meta">Código: {{ currentApp.id }} • Categoria: {{ currentApp.category }} • {{ currentApp.userCount | number }} usuários</span>
+              <span class="app-meta">Código: {{ currentApp.code }} • Categoria: {{ currentApp.category }} • {{ currentApp.userCount | number }} usuários</span>
             </div>
 
             <div class="decision-outcome">
@@ -57,7 +57,12 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
               <div class="badge-row">
                 <app-priority-badge [priority]="currentApp.priorityLevel"></app-priority-badge>
               </div>
-              <span class="rpi-score-badge">Score RPI: <strong>{{ currentApp.rpiScore }}</strong> / 100</span>
+              <span class="rpi-score-badge" *ngIf="currentApp.rpiScore !== null; else noRpiScore">
+                Score RPI: <strong>{{ currentApp.rpiScore }}</strong> / 100
+              </span>
+              <ng-template #noRpiScore>
+                <span class="rpi-score-badge">Score RPI: <strong>—</strong></span>
+              </ng-template>
             </div>
           </div>
 
@@ -97,11 +102,17 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
             </button>
           </div>
           
-          <ul class="factors-list">
+          <ul class="factors-list" *ngIf="currentApp.keyFactors.length > 0; else noKeyFactors">
             <li *ngFor="let factor of currentApp.keyFactors">
               {{ factor }}
             </li>
           </ul>
+
+          <ng-template #noKeyFactors>
+            <div class="clean-box">
+              <span>Não há informações de fatores determinantes disponíveis para esta aplicação.</span>
+            </div>
+          </ng-template>
 
           <!-- Tabela Secundária de Pesos e Critérios -->
           <div class="weights-table-container" *ngIf="showWeightsTable">
@@ -173,7 +184,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
 
           <ng-template #noRulesDoc>
             <div class="clean-box">
-              <span>Nenhuma regra de salvaguarda restritiva acionada. A prioridade seguiu a pontuação ponderada padrão.</span>
+              <span>{{ currentApp.rpiScore !== null ? 'Nenhuma regra de salvaguarda restritiva acionada. A prioridade seguiu a pontuação ponderada padrão.' : 'Aplicação ainda não possui avaliação oficial registrada.' }}</span>
             </div>
           </ng-template>
         </section>
@@ -183,12 +194,18 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
           <h3>3. Plano de Ação e Mitigação</h3>
           <p class="action-intro">Ações prescritivas recomendadas com base no nível de prioridade e fatores críticos identificados:</p>
 
-          <div class="action-steps">
+          <div class="action-steps" *ngIf="currentApp.recommendedActions.length > 0; else noRecommendedActions">
             <div class="step-card" *ngFor="let action of currentApp.recommendedActions; let i = index">
               <span class="step-num">0{{ i + 1 }}</span>
               <p class="step-text">{{ action }}</p>
             </div>
           </div>
+
+          <ng-template #noRecommendedActions>
+            <div class="clean-box">
+              <span>Não há recomendações de plano de ação disponíveis para esta aplicação.</span>
+            </div>
+          </ng-template>
         </section>
       </div>
     </div>
@@ -574,6 +591,8 @@ export class ReportsComponent implements OnInit {
       this.route.queryParams.subscribe(params => {
         if (params['id'] && this.applications.some(a => a.id === params['id'])) {
           this.selectedAppId = params['id'];
+        } else if ((!this.selectedAppId || !this.applications.some(a => a.id === this.selectedAppId)) && this.applications.length > 0) {
+          this.selectedAppId = this.applications[0].id;
         }
         this.loadCurrentApp();
       });
