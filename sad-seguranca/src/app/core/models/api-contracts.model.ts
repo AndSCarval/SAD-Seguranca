@@ -58,6 +58,17 @@ export interface AssessmentRuleResponse {
 }
 
 /**
+ * Contrato de critério individual da decomposição do cálculo do RPI.
+ */
+export interface AssessmentCriterionResponse {
+  indicatorCode: string;
+  observedValue: string;
+  normalizedValue: number;
+  weight: number;
+  contributionPoints: number;
+}
+
+/**
  * Contrato de retorno da avaliação de risco pela API (GET/POST /api/assessments).
  */
 export interface RiskAssessmentResponse {
@@ -71,5 +82,6 @@ export interface RiskAssessmentResponse {
   priority: PriorityLevel;
   technicalDebtAlert: boolean;
   triggeredRules: AssessmentRuleResponse[];
+  criteriaBreakdown: AssessmentCriterionResponse[];
   createdAt: string;
 }

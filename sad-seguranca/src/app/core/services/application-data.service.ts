@@ -1,12 +1,12 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Observable, forkJoin, of } from 'rxjs';
 import { switchMap, map, catchError } from 'rxjs/operators';
-import { ApplicationRisk, TriggeredRule, PriorityLevel } from '../models/application-risk.model';
+import { ApplicationRisk, CriterionBreakdown, TriggeredRule, PriorityLevel } from '../models/application-risk.model';
 import { ClusterProfile, StatisticalSummary } from '../models/analytics.model';
 import { AnalyticsEngineService } from './analytics-engine.service';
 import { DecisionSupportService } from './decision-support.service';
 import { ApplicationApiService } from './application-api.service';
-import { ApplicationResponse, RiskAssessmentResponse } from '../models/api-contracts.model';
+import { ApplicationRequest, ApplicationResponse, AssessmentRuleResponse, RiskAssessmentResponse } from '../models/api-contracts.model';
 
 @Injectable({
   providedIn: 'root'
@@ -41,7 +41,17 @@ export class ApplicationDataService {
   }
 
   public initializePortfolio(): void {
-    this.applicationApi.listActive().pipe(
+    this.reloadPortfolio().subscribe({
+      error: err => console.error('Falha ao carregar carteira de aplicações', err)
+    });
+  }
+
+  /**
+   * Recarrega a carteira ativa do backend, busca a última avaliação de cada aplicação,
+   * recalcula clusters K-Means e atualiza os BehaviorSubjects reativos.
+   */
+  public reloadPortfolio(): Observable<ApplicationRisk[]> {
+    return this.applicationApi.listActive().pipe(
       switchMap(appResponses => {
         if (appResponses.length === 0) {
           return of({ apps: [] as ApplicationRisk[], centroids: [] as number[][] });
@@ -81,9 +91,8 @@ export class ApplicationDataService {
             return { apps: appRisksWithClusters, centroids: kMeansResult.centroids };
           })
         );
-      })
-    ).subscribe({
-      next: ({ apps, centroids }) => {
+      }),
+      map(({ apps, centroids }) => {
         // Apps avaliadas ordenadas por RPI desc; não avaliadas no final
         const assessed = apps
           .filter(a => a.rpiScore !== null)
@@ -94,9 +103,55 @@ export class ApplicationDataService {
         this.centroidsSubject.next(centroids);
         this.applicationsSubject.next(sorted);
         this.updateAggregates(sorted, centroids);
-      },
-      error: err => console.error('Falha ao carregar carteira de aplicações', err)
-    });
+        return sorted;
+      })
+    );
+  }
+
+  /**
+   * Cadastra uma nova aplicação no backend.
+   * Quando reload = true (padrão), recarrega a carteira ao concluir.
+   * Quando reload = false (usado em "Salvar e Avaliar"), evita recarregamento duplicado.
+   */
+  public createApplication(request: ApplicationRequest, reload = true): Observable<ApplicationResponse> {
+    return this.applicationApi.create(request).pipe(
+      switchMap(created => reload
+        ? this.reloadPortfolio().pipe(map(() => created))
+        : of(created)
+      )
+    );
+  }
+
+  /**
+   * Atualiza os dados cadastrais e indicadores de uma aplicação existente no backend.
+   * Quando reload = true (padrão), recarrega a carteira ao concluir.
+   */
+  public saveApplication(id: string, request: ApplicationRequest, reload = true): Observable<ApplicationResponse> {
+    return this.applicationApi.update(id, request).pipe(
+      switchMap(updated => reload
+        ? this.reloadPortfolio().pipe(map(() => updated))
+        : of(updated)
+      )
+    );
+  }
+
+  /**
+   * Realiza a inativação lógica de uma aplicação no backend e atualiza a carteira.
+   */
+  public inactivateApplication(id: string): Observable<void> {
+    return this.applicationApi.delete(id).pipe(
+      switchMap(() => this.reloadPortfolio()),
+      map(() => undefined)
+    );
+  }
+
+  /**
+   * Executa uma avaliação oficial de risco no backend e atualiza a carteira com um único reload.
+   */
+  public evaluateOfficialApplication(applicationId: string): Observable<RiskAssessmentResponse> {
+    return this.applicationApi.evaluateApplication(applicationId).pipe(
+      switchMap(assessment => this.reloadPortfolio().pipe(map(() => assessment)))
+    );
   }
 
   public getApplications(): ApplicationRisk[] {
@@ -152,9 +207,12 @@ export class ApplicationDataService {
       return {
         ...updatedApp,
         rpiScore: app.rpiScore,
+        initialPriority: app.initialPriority,
         priorityLevel: app.priorityLevel,
         priorityLabel: app.priorityLabel,
+        technicalDebtAlert: app.technicalDebtAlert,
         triggeredRules: app.triggeredRules,
+        criteriaBreakdown: app.criteriaBreakdown,
         keyFactors: app.keyFactors,
         recommendedActions: app.recommendedActions,
         isSimulated: false
@@ -189,12 +247,22 @@ export class ApplicationDataService {
     app: ApplicationResponse,
     assessment: RiskAssessmentResponse | null
   ): ApplicationRisk {
-    const triggeredRules: TriggeredRule[] = (assessment?.triggeredRules ?? []).map(r => ({
-      code: r.ruleCode,
-      title: r.ruleCode,
-      description: r.description ?? '',
-      impact: r.effect ?? ''
-      // severity: omitido — não disponível no backend DTO
+    const initialPriority = (assessment?.initialPriority as PriorityLevel) ?? null;
+    const priorityLevel = (assessment?.priority as PriorityLevel) ?? null;
+    const rawRules = assessment?.triggeredRules ?? [];
+    const r1Triggered = rawRules.some(r => r.ruleCode === 'R1' || r.effect === 'FORCED_P1');
+    const r3Triggered = rawRules.some(r => r.ruleCode === 'R3' || r.effect === 'FORCED_P4');
+
+    const triggeredRules: TriggeredRule[] = rawRules.map(r =>
+      this.mapOfficialRule(r, initialPriority, priorityLevel, r1Triggered, r3Triggered)
+    );
+
+    const criteriaBreakdown: CriterionBreakdown[] = (assessment?.criteriaBreakdown ?? []).map(c => ({
+      indicatorCode: c.indicatorCode,
+      observedValue: c.observedValue,
+      normalizedValue: Number(c.normalizedValue),
+      weight: Number(c.weight),
+      contributionPoints: Number(c.contributionPoints)
     }));
 
     return {
@@ -212,15 +280,103 @@ export class ApplicationDataService {
       daysSinceLastAudit: app.daysSinceLastAudit,
       dataSensitivity: app.dataSensitivity ?? 'INTERNO',
       rpiScore: assessment != null ? Number(assessment.rpiScore) : null,
-      priorityLevel: (assessment?.priority as PriorityLevel) ?? null,
+      initialPriority,
+      priorityLevel,
       priorityLabel: '',  // não presente no DTO do backend
+      technicalDebtAlert: assessment?.technicalDebtAlert ?? false,
       // clusterId/clusterName/clusterColor serão sobrescritos pelo K-Means após o mapeamento
       clusterId: 0,
       clusterName: '',
       clusterColor: '',
       triggeredRules,
+      criteriaBreakdown,
       keyFactors: [],          // não presente no DTO do backend
       recommendedActions: []   // não presente no DTO do backend
+    };
+  }
+
+  private mapOfficialRule(
+    rule: AssessmentRuleResponse,
+    initialPriority: PriorityLevel | null,
+    priorityLevel: PriorityLevel | null,
+    r1Triggered: boolean,
+    r3Triggered: boolean
+  ): TriggeredRule {
+    const code = rule.ruleCode;
+    const effectCode = rule.effect ?? '';
+    const priorityChanged = Boolean(initialPriority && priorityLevel && initialPriority !== priorityLevel);
+
+    if (code === 'R1' || effectCode === 'FORCED_P1') {
+      const altersPriority = priorityChanged && priorityLevel === 'P1';
+      return {
+        code,
+        title: 'Salvaguarda Perimetral LGPD (Hard Stop)',
+        description: rule.description ?? '',
+        impact: altersPriority
+          ? `Altera a prioridade calculada pelo RPI de ${initialPriority} para P1 (Crítica Imediata).`
+          : 'Regra acionada sem alterar a faixa final (a pontuação RPI já classificava a aplicação em P1).',
+        severity: 'CRITICAL',
+        effectCode,
+        altersPriority
+      };
+    }
+
+    if (code === 'R2' || effectCode === 'ELEVATED_PRIORITY') {
+      const altersPriority = !r1Triggered && !r3Triggered && priorityChanged;
+      let impact = `Regra acionada sem alteração adicional da prioridade (aplicação já classificada no teto ${priorityLevel ?? 'P1'}).`;
+      if (altersPriority) {
+        impact = `Eleva a prioridade calculada pelo RPI em um nível: de ${initialPriority} para ${priorityLevel}.`;
+      } else if (r1Triggered) {
+        impact = 'Regra acionada sem alteração adicional da prioridade (aplicação já enquadrada em P1 pela regra R1).';
+      } else if (r3Triggered) {
+        impact = 'Regra acionada sem efeito líquido na prioridade final devido à aplicação da regra R3.';
+      }
+      return {
+        code,
+        title: 'Auditoria Vencida em Sistema Vital',
+        description: rule.description ?? '',
+        impact,
+        severity: 'WARNING',
+        effectCode,
+        altersPriority
+      };
+    }
+
+    if (code === 'R3' || effectCode === 'FORCED_P4') {
+      const altersPriority = !r1Triggered && priorityChanged && priorityLevel === 'P4';
+      return {
+        code,
+        title: 'Salvaguarda de Baixo Impacto Operacional',
+        description: rule.description ?? '',
+        impact: altersPriority
+          ? `Reduz e limita a prioridade calculada pelo RPI de ${initialPriority} para o teto P4 (Baixa).`
+          : 'Regra acionada sem alterar a faixa final (a pontuação RPI já classificava a aplicação em P4).',
+        severity: 'INFO',
+        effectCode,
+        altersPriority
+      };
+    }
+
+    if (code === 'R4' || effectCode === 'TECHNICAL_DEBT_ALERT') {
+      return {
+        code,
+        title: 'Alerta de Dívida Técnica Acumulada',
+        description: rule.description ?? '',
+        impact: 'Gera alerta operacional de superfície de ataque ampla, sem alterar a prioridade calculada pelo RPI.',
+        severity: 'WARNING',
+        effectCode,
+        altersPriority: false
+      };
+    }
+
+    return {
+      code,
+      title: code,
+      description: rule.description ?? '',
+      impact: effectCode,
+      severity: 'INFO',
+      effectCode,
+      altersPriority: false
     };
   }
 

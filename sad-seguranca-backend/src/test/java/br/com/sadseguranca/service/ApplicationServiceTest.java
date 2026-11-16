@@ -143,6 +143,28 @@ class ApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("Deve lançar BusinessException ao cadastrar aplicação com vulnerabilidades críticas maiores que o total")
+    void shouldThrowBusinessExceptionWhenCreatingWithCriticalGreaterThanTotal() {
+        ApplicationRequest invalidRequest = new ApplicationRequest(
+            "APP-INV-01",
+            "Sistema Inválido",
+            "Web",
+            BusinessCriticality.ALTA,
+            DataSensitivity.CONFIDENCIAL,
+            true,
+            6,
+            4,
+            0,
+            30,
+            100
+        );
+
+        assertThatThrownBy(() -> applicationService.create(invalidRequest))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("A quantidade de vulnerabilidades críticas não pode ser superior à quantidade total de vulnerabilidades.");
+    }
+
+    @Test
     @DisplayName("Deve atualizar aplicação com sucesso quando os dados forem válidos")
     void shouldUpdateApplicationSuccessfully() {
         when(applicationRepository.findByIdAndActiveTrue(sampleId)).thenReturn(Optional.of(sampleApplication));
@@ -194,6 +216,28 @@ class ApplicationServiceTest {
         assertThatThrownBy(() -> applicationService.update(sampleId, updateRequest))
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("Já existe outra aplicação cadastrada com o código 'APP-DUPLICADO'");
+    }
+
+    @Test
+    @DisplayName("Deve lançar BusinessException ao atualizar aplicação com vulnerabilidades críticas maiores que o total")
+    void shouldThrowBusinessExceptionWhenUpdatingWithCriticalGreaterThanTotal() {
+        ApplicationRequest invalidUpdateRequest = new ApplicationRequest(
+            "APP-001",
+            "Portal Corporativo",
+            "Web",
+            BusinessCriticality.ALTA,
+            DataSensitivity.CONFIDENCIAL,
+            true,
+            8,
+            5,
+            1,
+            60,
+            500
+        );
+
+        assertThatThrownBy(() -> applicationService.update(sampleId, invalidUpdateRequest))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("A quantidade de vulnerabilidades críticas não pode ser superior à quantidade total de vulnerabilidades.");
     }
 
     @Test

@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApplicationDataService } from '../../core/services/application-data.service';
-import { ApplicationRisk } from '../../core/models/application-risk.model';
+import { ApplicationRequest } from '../../core/models/api-contracts.model';
+import { ApplicationRisk, BusinessCriticality, DataSensitivity } from '../../core/models/application-risk.model';
 import { PriorityBadgeComponent } from '../../shared/components/priority-badge/priority-badge.component';
 
 @Component({
@@ -107,7 +108,7 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
               <input 
                 type="text" 
                 [(ngModel)]="searchQuery" 
-                placeholder="Buscar por nome ou categoria..."
+                placeholder="Buscar por código, nome ou categoria..."
                 class="search-field"
               />
             </div>
@@ -118,8 +119,16 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
               <option value="P2">P2 - Alta</option>
               <option value="P3">P3 - Média</option>
               <option value="P4">P4 - Baixa</option>
+              <option value="UNASSESSED">Não avaliadas</option>
             </select>
+
+            <button class="btn btn-primary" (click)="openCreateModal()">+ Nova Aplicação</button>
           </div>
+        </div>
+
+        <div class="feedback-banner" *ngIf="feedbackMessage" [ngClass]="'feedback-' + feedbackType">
+          <span>{{ feedbackMessage }}</span>
+          <button class="feedback-close" (click)="clearFeedback()" aria-label="Fechar aviso">✕</button>
         </div>
 
         <div class="table-container">
@@ -142,7 +151,7 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
                 <td>
                   <div class="app-info">
                     <span class="app-title">{{ app.name }}</span>
-                    <span class="app-sub">{{ app.category }}</span>
+                    <span class="app-sub">{{ app.code }}{{ app.category ? ' • ' + app.category : '' }}</span>
                   </div>
                 </td>
                 <td>
@@ -167,15 +176,195 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
                 </td>
                 <td style="text-align: right;">
                   <div class="table-actions">
-                    <button class="action-btn" (click)="simulateApp(app)" title="Simular alterações">Simular</button>
-                    <button class="action-btn" (click)="viewDossier(app)" title="Ver relatório da decisão">Detalhes</button>
+                    <button
+                      class="action-btn action-eval"
+                      (click)="evaluateApp(app)"
+                      [disabled]="busyAppId === app.id"
+                      title="Executar avaliação oficial de risco">
+                      {{ busyAppId === app.id && busyAction === 'evaluate' ? 'Avaliando...' : (app.rpiScore === null ? 'Avaliar' : 'Reavaliar') }}
+                    </button>
+                    <button
+                      class="action-btn"
+                      (click)="openEditModal(app)"
+                      [disabled]="busyAppId === app.id"
+                      title="Editar dados e indicadores da aplicação">
+                      Editar
+                    </button>
+                    <button
+                      class="action-btn action-danger"
+                      (click)="inactivateApp(app)"
+                      [disabled]="busyAppId === app.id"
+                      title="Inativar aplicação da carteira ativa">
+                      {{ busyAppId === app.id && busyAction === 'inactivate' ? 'Inativando...' : 'Inativar' }}
+                    </button>
+                    <button class="action-btn" (click)="simulateApp(app)" [disabled]="busyAppId === app.id" title="Simular alterações">Simular</button>
+                    <button class="action-btn" (click)="viewDossier(app)" [disabled]="busyAppId === app.id" title="Ver relatório da decisão">Detalhes</button>
                   </div>
+                </td>
+              </tr>
+              <tr *ngIf="filteredApplications.length === 0">
+                <td colspan="8" class="empty-table-cell">
+                  Nenhuma aplicação encontrada para os filtros aplicados.
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
       </section>
+
+      <!-- MODAL ÚNICO DE CADASTRO E EDIÇÃO DE APLICAÇÃO -->
+      <div class="modal-backdrop" *ngIf="isFormModalOpen" (click)="onBackdropClick()">
+        <div class="modal-dialog" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <h2>{{ editingAppId ? 'Editar Aplicação' : 'Cadastrar Nova Aplicação' }}</h2>
+              <p class="modal-sub">Informe os dados cadastrais e indicadores técnicos utilizados na avaliação de risco.</p>
+            </div>
+            <button class="modal-close-btn" (click)="closeFormModal()" [disabled]="isSubmitting" aria-label="Fechar">✕</button>
+          </div>
+
+          <div class="modal-body">
+            <div class="feedback-banner feedback-error" *ngIf="formErrorMessage">
+              <span>{{ formErrorMessage }}</span>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="appCode">Código *</label>
+                <input
+                  id="appCode"
+                  type="text"
+                  maxlength="30"
+                  [(ngModel)]="formModel.code"
+                  placeholder="Ex: APP-001"
+                  [disabled]="isSubmitting"
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="appName">Nome da Aplicação *</label>
+                <input
+                  id="appName"
+                  type="text"
+                  maxlength="150"
+                  [(ngModel)]="formModel.name"
+                  placeholder="Ex: Portal de Pagamentos"
+                  [disabled]="isSubmitting"
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="appCategory">Categoria</label>
+                <select id="appCategory" [(ngModel)]="formModel.category" [disabled]="isSubmitting">
+                  <option value="">Selecione uma categoria</option>
+                  <option *ngIf="legacyCategoryOption" [value]="legacyCategoryOption">{{ legacyCategoryOption }}</option>
+                  <option *ngFor="let cat of categoryOptions" [value]="cat">{{ cat }}</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="appCriticality">Criticidade do Negócio</label>
+                <select id="appCriticality" [(ngModel)]="formModel.businessCriticality" [disabled]="isSubmitting">
+                  <option *ngFor="let opt of criticalityOptions" [value]="opt.value">{{ opt.label }}</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="appSensitivity">Sensibilidade dos Dados</label>
+                <select id="appSensitivity" [(ngModel)]="formModel.dataSensitivity" [disabled]="isSubmitting">
+                  <option *ngFor="let opt of sensitivityOptions" [value]="opt.value">{{ opt.label }}</option>
+                </select>
+              </div>
+
+              <div class="form-field checkbox-field">
+                <label class="checkbox-label">
+                  <input
+                    type="checkbox"
+                    [(ngModel)]="formModel.internetExposed"
+                    [disabled]="isSubmitting"
+                  />
+                  <span>Exposta diretamente à Internet</span>
+                </label>
+              </div>
+
+              <div class="form-field">
+                <label for="appCritVulns">Vulnerabilidades Críticas *</label>
+                <input
+                  id="appCritVulns"
+                  type="number"
+                  min="0"
+                  step="1"
+                  [(ngModel)]="formModel.criticalVulnerabilities"
+                  (ngModelChange)="onCriticalVulnerabilitiesChange($event)"
+                  [disabled]="isSubmitting"
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="appTotVulns">Vulnerabilidades Totais *</label>
+                <input
+                  id="appTotVulns"
+                  type="number"
+                  [min]="formModel.criticalVulnerabilities || 0"
+                  step="1"
+                  [(ngModel)]="formModel.totalVulnerabilities"
+                  (ngModelChange)="onTotalVulnerabilitiesChange($event)"
+                  [disabled]="isSubmitting"
+                />
+                <span class="field-error" *ngIf="hasVulnerabilityMismatch">
+                  A quantidade total não pode ser inferior às vulnerabilidades críticas ({{ formModel.criticalVulnerabilities }}).
+                </span>
+              </div>
+
+              <div class="form-field">
+                <label for="appIncidents">Histórico de Incidentes *</label>
+                <input
+                  id="appIncidents"
+                  type="number"
+                  min="0"
+                  step="1"
+                  [(ngModel)]="formModel.incidentHistory"
+                  [disabled]="isSubmitting"
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="appAuditDays">Dias sem Auditoria Formal *</label>
+                <input
+                  id="appAuditDays"
+                  type="number"
+                  min="0"
+                  step="1"
+                  [(ngModel)]="formModel.daysSinceLastAudit"
+                  [disabled]="isSubmitting"
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="appUserCount">Quantidade de Usuários *</label>
+                <input
+                  id="appUserCount"
+                  type="number"
+                  min="0"
+                  step="1"
+                  [(ngModel)]="formModel.userCount"
+                  [disabled]="isSubmitting"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button class="btn btn-secondary" (click)="closeFormModal()" [disabled]="isSubmitting">Cancelar</button>
+            <button class="btn btn-secondary" (click)="submitForm(false)" [disabled]="isSubmitting">
+              {{ isSubmitting && submittingMode === 'save' ? 'Salvando...' : 'Salvar Aplicação' }}
+            </button>
+            <button class="btn btn-primary" (click)="submitForm(true)" [disabled]="isSubmitting">
+              {{ isSubmitting && submittingMode === 'saveAndEvaluate' ? 'Salvando e avaliando...' : 'Salvar e Avaliar Risco' }}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   `,
   styles: [`
@@ -446,6 +635,8 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
 
       .toolbar-filters {
         display: flex;
+        align-items: center;
+        flex-wrap: wrap;
         gap: 10px;
 
         .search-field {
@@ -456,7 +647,7 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
           border-radius: 6px;
           font-size: 0.8rem;
           outline: none;
-          width: 220px;
+          width: 240px;
           &:focus { border-color: #3b82f6; }
         }
 
@@ -469,6 +660,44 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
           font-size: 0.8rem;
           outline: none;
         }
+      }
+    }
+
+    .feedback-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      line-height: 1.4;
+
+      &.feedback-success {
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        color: #6ee7b7;
+      }
+
+      &.feedback-warning {
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.4);
+        color: #fcd34d;
+      }
+
+      &.feedback-error {
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        color: #fca5a5;
+      }
+
+      .feedback-close {
+        background: transparent;
+        border: none;
+        color: inherit;
+        cursor: pointer;
+        font-size: 0.85rem;
+        padding: 2px 6px;
       }
     }
 
@@ -570,6 +799,7 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
     .table-actions {
       display: flex;
       justify-content: flex-end;
+      flex-wrap: wrap;
       gap: 6px;
 
       .action-btn {
@@ -582,12 +812,168 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
         cursor: pointer;
         transition: all 0.15s ease;
 
-        &:hover {
+        &:hover:not(:disabled) {
           background: #1e293b;
           color: white;
           border-color: #3b82f6;
         }
+
+        &:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+
+        &.action-eval {
+          border-color: rgba(59, 130, 246, 0.45);
+          color: #93c5fd;
+
+          &:hover:not(:disabled) {
+            background: rgba(37, 99, 235, 0.25);
+            color: #ffffff;
+          }
+        }
+
+        &.action-danger:hover:not(:disabled) {
+          border-color: rgba(239, 68, 68, 0.55);
+          color: #fca5a5;
+          background: rgba(239, 68, 68, 0.12);
+        }
       }
+    }
+
+    .empty-table-cell {
+      text-align: center;
+      padding: 24px 14px;
+      color: #64748b;
+      font-size: 0.8rem;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 1200;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 720px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #0f1624;
+      border: 1px solid #243048;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 18px 22px;
+      border-bottom: 1px solid #1e293b;
+
+      h2 {
+        margin: 0;
+        font-size: 1.1rem;
+        color: #f8fafc;
+      }
+
+      .modal-sub {
+        margin: 4px 0 0;
+        font-size: 0.78rem;
+        color: #94a3b8;
+      }
+
+      .modal-close-btn {
+        background: transparent;
+        border: 1px solid #243048;
+        color: #94a3b8;
+        border-radius: 6px;
+        padding: 4px 9px;
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+          color: #f8fafc;
+          border-color: #3b82f6;
+        }
+      }
+    }
+
+    .modal-body {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+
+      label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #94a3b8;
+      }
+
+      input[type="text"],
+      input[type="number"],
+      select {
+        background: #131c2e;
+        border: 1px solid #243048;
+        color: #f8fafc;
+        padding: 8px 10px;
+        border-radius: 6px;
+        font-size: 0.82rem;
+        outline: none;
+
+        &:focus {
+          border-color: #3b82f6;
+        }
+      }
+
+      &.checkbox-field {
+        justify-content: flex-end;
+        padding-bottom: 6px;
+      }
+
+      .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #cbd5e1;
+        cursor: pointer;
+        font-size: 0.8rem;
+      }
+
+      .field-error {
+        font-size: 0.72rem;
+        color: #fca5a5;
+        line-height: 1.3;
+      }
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 16px 22px;
+      border-top: 1px solid #1e293b;
     }
   `]
 })
@@ -603,6 +989,46 @@ export class DashboardComponent implements OnInit {
   selectedPriorityFilter = 'ALL';
   showCentroids = false;
 
+  isFormModalOpen = false;
+  editingAppId: string | null = null;
+  formModel: ApplicationRequest = this.createEmptyForm();
+  formErrorMessage = '';
+  isSubmitting = false;
+  submittingMode: 'save' | 'saveAndEvaluate' | null = null;
+
+  busyAppId: string | null = null;
+  busyAction: 'evaluate' | 'inactivate' | null = null;
+  feedbackMessage = '';
+  feedbackType: 'success' | 'warning' | 'error' = 'success';
+
+  readonly criticalityOptions: { value: BusinessCriticality; label: string }[] = [
+    { value: 'BAIXA', label: 'Baixa' },
+    { value: 'MEDIA', label: 'Média' },
+    { value: 'ALTA', label: 'Alta' },
+    { value: 'VITAL', label: 'Vital' }
+  ];
+
+  readonly sensitivityOptions: { value: DataSensitivity; label: string }[] = [
+    { value: 'PUBLICO', label: 'Público' },
+    { value: 'INTERNO', label: 'Interno' },
+    { value: 'CONFIDENCIAL', label: 'Confidencial' },
+    { value: 'RESTRITO_LGPD', label: 'Restrito (LGPD)' }
+  ];
+
+  readonly categoryOptions: string[] = [
+    'Gestão Corporativa',
+    'Operações e Negócio',
+    'Dados e Banco de Dados',
+    'Infraestrutura e Serviços de TI',
+    'Comunicação e Colaboração',
+    'Segurança da Informação',
+    'Atendimento e Relacionamento',
+    'Desenvolvimento e Integração',
+    'Outros'
+  ];
+
+  legacyCategoryOption: string | null = null;
+
   ngOnInit(): void {
     this.appDataService.applications$.subscribe(apps => {
       this.applications = apps;
@@ -610,13 +1036,20 @@ export class DashboardComponent implements OnInit {
   }
 
   get filteredApplications(): ApplicationRisk[] {
-    return this.applications.filter(app => {
-      const matchSearch = this.searchQuery === '' ||
-        app.name.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
-        app.category.toLowerCase().includes(this.searchQuery.toLowerCase());
+    const query = this.searchQuery.trim().toLowerCase();
 
-      const matchPriority = this.selectedPriorityFilter === 'ALL' ||
-        (app.priorityLevel != null && app.priorityLevel === this.selectedPriorityFilter);
+    return this.applications.filter(app => {
+      const matchSearch = query === '' ||
+        app.name.toLowerCase().includes(query) ||
+        app.code.toLowerCase().includes(query) ||
+        app.category.toLowerCase().includes(query);
+
+      let matchPriority = true;
+      if (this.selectedPriorityFilter === 'UNASSESSED') {
+        matchPriority = app.priorityLevel === null;
+      } else if (this.selectedPriorityFilter !== 'ALL') {
+        matchPriority = app.priorityLevel != null && app.priorityLevel === this.selectedPriorityFilter;
+      }
 
       return matchSearch && matchPriority;
     });
@@ -624,6 +1057,303 @@ export class DashboardComponent implements OnInit {
 
   toggleCentroids(): void {
     this.showCentroids = !this.showCentroids;
+  }
+
+  openCreateModal(): void {
+    this.clearFeedback();
+    this.editingAppId = null;
+    this.legacyCategoryOption = null;
+    this.formErrorMessage = '';
+    this.formModel = this.createEmptyForm();
+    this.isFormModalOpen = true;
+  }
+
+  openEditModal(app: ApplicationRisk): void {
+    this.clearFeedback();
+    this.editingAppId = app.id;
+    const currentCategory = (app.category ?? '').trim();
+    this.legacyCategoryOption = currentCategory && !this.categoryOptions.includes(currentCategory)
+      ? currentCategory
+      : null;
+    this.formErrorMessage = '';
+    this.formModel = {
+      code: app.code,
+      name: app.name,
+      category: currentCategory,
+      businessCriticality: app.businessCriticality ?? 'MEDIA',
+      dataSensitivity: app.dataSensitivity ?? 'INTERNO',
+      internetExposed: app.internetExposed,
+      criticalVulnerabilities: app.criticalVulnerabilities,
+      totalVulnerabilities: app.totalVulnerabilities,
+      incidentHistory: app.incidentHistory,
+      daysSinceLastAudit: app.daysSinceLastAudit,
+      userCount: app.userCount
+    };
+    this.isFormModalOpen = true;
+  }
+
+  onBackdropClick(): void {
+    if (!this.isSubmitting) {
+      this.closeFormModal();
+    }
+  }
+
+  closeFormModal(): void {
+    if (this.isSubmitting) return;
+    this.isFormModalOpen = false;
+    this.editingAppId = null;
+    this.legacyCategoryOption = null;
+    this.formErrorMessage = '';
+  }
+
+  submitForm(evaluateAfterSave: boolean): void {
+    const validationError = this.validateForm();
+    if (validationError) {
+      this.formErrorMessage = validationError;
+      return;
+    }
+
+    this.formErrorMessage = '';
+    this.clearFeedback();
+    this.isSubmitting = true;
+    this.submittingMode = evaluateAfterSave ? 'saveAndEvaluate' : 'save';
+
+    const wasEditing = this.editingAppId !== null;
+    const targetAppId = this.editingAppId;
+    const payload = this.buildPayload();
+
+    const save$ = targetAppId
+      ? this.appDataService.saveApplication(targetAppId, payload, !evaluateAfterSave)
+      : this.appDataService.createApplication(payload, !evaluateAfterSave);
+
+    save$.subscribe({
+      next: savedApp => {
+        if (!evaluateAfterSave) {
+          this.isSubmitting = false;
+          this.submittingMode = null;
+          this.isFormModalOpen = false;
+          this.editingAppId = null;
+          this.setFeedback(
+            'success',
+            `Aplicação "${savedApp.name}" (${savedApp.code}) ${wasEditing ? 'atualizada' : 'cadastrada'} com sucesso.`
+          );
+          return;
+        }
+
+        this.appDataService.evaluateOfficialApplication(savedApp.id).subscribe({
+          next: () => {
+            this.isSubmitting = false;
+            this.submittingMode = null;
+            this.isFormModalOpen = false;
+            this.editingAppId = null;
+            this.router.navigate(['/reports'], { queryParams: { id: savedApp.id } });
+          },
+          error: evalErr => {
+            const evalMsg = this.extractApiError(evalErr, 'Não foi possível concluir a avaliação oficial.');
+            this.isSubmitting = false;
+            this.submittingMode = null;
+            this.isFormModalOpen = false;
+            this.editingAppId = null;
+            this.appDataService.reloadPortfolio().subscribe({
+              error: reloadErr => console.error('Falha ao recarregar carteira após erro na avaliação', reloadErr)
+            });
+            this.setFeedback(
+              'warning',
+              `A aplicação "${savedApp.name}" (${savedApp.code}) foi ${wasEditing ? 'atualizada' : 'cadastrada'} com sucesso, mas a avaliação falhou (${evalMsg}). O cadastro foi preservado; tente novamente apenas a avaliação pelo botão "${wasEditing ? 'Reavaliar' : 'Avaliar'}" na tabela.`
+            );
+          }
+        });
+      },
+      error: saveErr => {
+        this.isSubmitting = false;
+        this.submittingMode = null;
+        this.formErrorMessage = this.extractApiError(saveErr, 'Não foi possível salvar a aplicação.');
+      }
+    });
+  }
+
+  evaluateApp(app: ApplicationRisk): void {
+    if (this.busyAppId) return;
+    this.clearFeedback();
+    this.busyAppId = app.id;
+    this.busyAction = 'evaluate';
+
+    this.appDataService.evaluateOfficialApplication(app.id).subscribe({
+      next: () => {
+        this.busyAppId = null;
+        this.busyAction = null;
+        this.router.navigate(['/reports'], { queryParams: { id: app.id } });
+      },
+      error: err => {
+        this.busyAppId = null;
+        this.busyAction = null;
+        this.setFeedback(
+          'error',
+          `Falha ao avaliar "${app.name}": ${this.extractApiError(err, 'Erro inesperado ao executar avaliação oficial.')}`
+        );
+      }
+    });
+  }
+
+  inactivateApp(app: ApplicationRisk): void {
+    if (this.busyAppId) return;
+    if (!confirm(`Deseja realmente inativar a aplicação "${app.name}" (${app.code})?`)) {
+      return;
+    }
+
+    this.clearFeedback();
+    this.busyAppId = app.id;
+    this.busyAction = 'inactivate';
+
+    this.appDataService.inactivateApplication(app.id).subscribe({
+      next: () => {
+        this.busyAppId = null;
+        this.busyAction = null;
+        this.setFeedback('success', `Aplicação "${app.name}" (${app.code}) inativada com sucesso.`);
+      },
+      error: err => {
+        this.busyAppId = null;
+        this.busyAction = null;
+        this.setFeedback(
+          'error',
+          `Falha ao inativar "${app.name}": ${this.extractApiError(err, 'Erro inesperado ao inativar aplicação.')}`
+        );
+      }
+    });
+  }
+
+  get hasVulnerabilityMismatch(): boolean {
+    const crit = Number(this.formModel.criticalVulnerabilities);
+    const total = Number(this.formModel.totalVulnerabilities);
+    if (
+      this.formModel.criticalVulnerabilities === null ||
+      this.formModel.totalVulnerabilities === null ||
+      Number.isNaN(crit) ||
+      Number.isNaN(total)
+    ) {
+      return false;
+    }
+    return total < crit;
+  }
+
+  onCriticalVulnerabilitiesChange(newValue: number): void {
+    const crit = Number(newValue);
+    const total = Number(this.formModel.totalVulnerabilities);
+    if (!Number.isNaN(crit) && Number.isInteger(crit) && crit >= 0 && (Number.isNaN(total) || total < crit)) {
+      this.formModel.totalVulnerabilities = crit;
+    }
+    if (!this.hasVulnerabilityMismatch && this.formErrorMessage.includes('vulnerabilidades críticas')) {
+      this.formErrorMessage = '';
+    }
+  }
+
+  onTotalVulnerabilitiesChange(newValue: number): void {
+    const total = Number(newValue);
+    const crit = Number(this.formModel.criticalVulnerabilities);
+    if (!Number.isNaN(total) && !Number.isNaN(crit) && total < crit) {
+      this.formErrorMessage = 'A quantidade de vulnerabilidades totais não pode ser inferior à quantidade de vulnerabilidades críticas.';
+    } else if (this.formErrorMessage.includes('vulnerabilidades críticas')) {
+      this.formErrorMessage = '';
+    }
+  }
+
+  clearFeedback(): void {
+    this.feedbackMessage = '';
+  }
+
+  private setFeedback(type: 'success' | 'warning' | 'error', message: string): void {
+    this.feedbackType = type;
+    this.feedbackMessage = message;
+  }
+
+  private createEmptyForm(): ApplicationRequest {
+    return {
+      code: '',
+      name: '',
+      category: '',
+      businessCriticality: 'MEDIA',
+      dataSensitivity: 'INTERNO',
+      internetExposed: false,
+      criticalVulnerabilities: 0,
+      totalVulnerabilities: 0,
+      incidentHistory: 0,
+      daysSinceLastAudit: 0,
+      userCount: 0
+    };
+  }
+
+  private buildPayload(): ApplicationRequest {
+    const trimmedCategory = (this.formModel.category ?? '').trim();
+    return {
+      code: (this.formModel.code ?? '').trim(),
+      name: (this.formModel.name ?? '').trim(),
+      category: trimmedCategory.length > 0 ? trimmedCategory : null,
+      businessCriticality: this.formModel.businessCriticality ?? 'MEDIA',
+      dataSensitivity: this.formModel.dataSensitivity ?? 'INTERNO',
+      internetExposed: Boolean(this.formModel.internetExposed),
+      criticalVulnerabilities: Number(this.formModel.criticalVulnerabilities),
+      totalVulnerabilities: Number(this.formModel.totalVulnerabilities),
+      incidentHistory: Number(this.formModel.incidentHistory),
+      daysSinceLastAudit: Number(this.formModel.daysSinceLastAudit),
+      userCount: Number(this.formModel.userCount)
+    };
+  }
+
+  private validateForm(): string | null {
+    const code = (this.formModel.code ?? '').trim();
+    const name = (this.formModel.name ?? '').trim();
+    const category = (this.formModel.category ?? '').trim();
+
+    if (!code) {
+      return 'O código da aplicação é obrigatório.';
+    }
+    if (code.length > 30) {
+      return 'O código deve ter no máximo 30 caracteres.';
+    }
+    if (!name) {
+      return 'O nome da aplicação é obrigatório.';
+    }
+    if (name.length > 150) {
+      return 'O nome deve ter no máximo 150 caracteres.';
+    }
+    if (category.length > 100) {
+      return 'A categoria deve ter no máximo 100 caracteres.';
+    }
+
+    const numericChecks: { value: unknown; label: string }[] = [
+      { value: this.formModel.criticalVulnerabilities, label: 'Vulnerabilidades Críticas' },
+      { value: this.formModel.totalVulnerabilities, label: 'Vulnerabilidades Totais' },
+      { value: this.formModel.incidentHistory, label: 'Histórico de Incidentes' },
+      { value: this.formModel.daysSinceLastAudit, label: 'Dias sem Auditoria Formal' },
+      { value: this.formModel.userCount, label: 'Quantidade de Usuários' }
+    ];
+
+    for (const item of numericChecks) {
+      if (item.value === null || item.value === undefined || item.value === '') {
+        return `O campo "${item.label}" é obrigatório.`;
+      }
+      const parsed = Number(item.value);
+      if (Number.isNaN(parsed) || !Number.isInteger(parsed) || parsed < 0) {
+        return `O campo "${item.label}" deve ser um número inteiro maior ou igual a zero.`;
+      }
+    }
+
+    if (Number(this.formModel.criticalVulnerabilities) > Number(this.formModel.totalVulnerabilities)) {
+      return 'A quantidade de vulnerabilidades críticas não pode ser superior à quantidade total de vulnerabilidades.';
+    }
+
+    return null;
+  }
+
+  private extractApiError(err: any, fallback: string): string {
+    const details = err?.error?.details;
+    if (Array.isArray(details) && details.length > 0) {
+      return details.join(' • ');
+    }
+    if (typeof err?.error?.message === 'string' && err.error.message.trim().length > 0) {
+      return err.error.message;
+    }
+    return fallback;
   }
 
   goToSimulation(): void {

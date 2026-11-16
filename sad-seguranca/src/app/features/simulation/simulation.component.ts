@@ -21,7 +21,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
         </div>
         <div class="header-actions">
           <button class="btn btn-secondary" (click)="resetDraft()">Restaurar Original</button>
-          <button class="btn btn-primary" (click)="applyScenarioToPortfolio()">Salvar na Carteira</button>
+          <button class="btn btn-primary" (click)="goBackToDashboard()">Voltar ao Dashboard</button>
         </div>
       </div>
 
@@ -68,7 +68,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
                 min="0" 
                 max="8" 
                 [(ngModel)]="simulatedApp.criticalVulnerabilities" 
-                (input)="recalculate()"
+                (ngModelChange)="onCriticalVulnsInput($event)"
                 class="slider slider-danger"
               />
             </div>
@@ -84,7 +84,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
                 min="0" 
                 max="30" 
                 [(ngModel)]="simulatedApp.totalVulnerabilities" 
-                (input)="recalculate()"
+                (ngModelChange)="onTotalVulnsInput($event)"
                 class="slider"
               />
             </div>
@@ -756,12 +756,35 @@ export class SimulationComponent implements OnInit {
     if (found) {
       this.baselineApp = JSON.parse(JSON.stringify(found));
       this.simulatedApp = JSON.parse(JSON.stringify(found));
+      if (this.simulatedApp.totalVulnerabilities < this.simulatedApp.criticalVulnerabilities) {
+        this.simulatedApp.totalVulnerabilities = this.simulatedApp.criticalVulnerabilities;
+      }
       this.recalculate();
     }
   }
 
   onAppChange(): void {
     this.loadApplication();
+  }
+
+  onCriticalVulnsInput(newValue: number): void {
+    if (!this.simulatedApp) return;
+    const crit = Math.min(8, Math.max(0, Number(newValue)));
+    this.simulatedApp.criticalVulnerabilities = crit;
+    if (this.simulatedApp.totalVulnerabilities < crit) {
+      this.simulatedApp.totalVulnerabilities = Math.min(30, crit);
+    }
+    this.recalculate();
+  }
+
+  onTotalVulnsInput(newValue: number): void {
+    if (!this.simulatedApp) return;
+    const total = Math.min(30, Math.max(0, Number(newValue)));
+    this.simulatedApp.totalVulnerabilities = total;
+    if (this.simulatedApp.criticalVulnerabilities > total) {
+      this.simulatedApp.criticalVulnerabilities = Math.min(8, total);
+    }
+    this.recalculate();
   }
 
   recalculate(): void {
@@ -814,9 +837,8 @@ export class SimulationComponent implements OnInit {
     this.loadApplication();
   }
 
-  applyScenarioToPortfolio(): void {
-    if (!this.simulatedApp) return;
-    alert(`Simulação local concluída para "${this.simulatedApp.name}". O cenário simulado não altera a carteira oficial do backend.`);
+  goBackToDashboard(): void {
+    this.router.navigate(['/dashboard']);
   }
 
   getConciseSummary(): string {

@@ -41,6 +41,8 @@ public class ApplicationService {
 
     @Transactional
     public ApplicationDto create(ApplicationRequest request) {
+        validateVulnerabilitiesConsistency(request);
+
         if (applicationRepository.existsByCode(request.code())) {
             throw new BusinessException(
                 String.format("Já existe uma aplicação cadastrada com o código '%s'.", request.code())
@@ -54,6 +56,8 @@ public class ApplicationService {
 
     @Transactional
     public ApplicationDto update(UUID id, ApplicationRequest request) {
+        validateVulnerabilitiesConsistency(request);
+
         Application application = applicationRepository.findByIdAndActiveTrue(id)
             .orElseThrow(() -> new ResourceNotFoundException("Aplicação não encontrada para o ID: " + id));
 
@@ -66,6 +70,16 @@ public class ApplicationService {
         applicationMapper.updateEntityFromRequest(application, request);
         Application updated = applicationRepository.save(application);
         return applicationMapper.toDto(updated);
+    }
+
+    private void validateVulnerabilitiesConsistency(ApplicationRequest request) {
+        if (request.criticalVulnerabilities() != null
+            && request.totalVulnerabilities() != null
+            && request.criticalVulnerabilities() > request.totalVulnerabilities()) {
+            throw new BusinessException(
+                "A quantidade de vulnerabilidades críticas não pode ser superior à quantidade total de vulnerabilidades."
+            );
+        }
     }
 
     @Transactional

@@ -9,6 +9,16 @@ export interface TriggeredRule {
   description: string;
   impact: string;
   severity?: RuleSeverity;
+  effectCode?: string;
+  altersPriority?: boolean;
+}
+
+export interface CriterionBreakdown {
+  indicatorCode: string;
+  observedValue: string;
+  normalizedValue: number;
+  weight: number;
+  contributionPoints: number;
 }
 
 export interface ApplicationRisk {
@@ -37,12 +47,17 @@ export interface ApplicationRisk {
   clusterId: number;
   clusterName: string;
   clusterColor: string;
+  /** Prioridade inicial calculada pelo RPI antes das regras; null quando ainda não avaliada */
+  initialPriority?: PriorityLevel | null;
   /** Prioridade oficial vinda do backend; null quando ainda não avaliada */
   priorityLevel: PriorityLevel | null;
   priorityLabel: string;
+  /** Alerta oficial de dívida técnica (R4) retornado pelo backend */
+  technicalDebtAlert?: boolean;
 
   // Decisão Híbrida e Explicabilidade
   triggeredRules: TriggeredRule[];
+  criteriaBreakdown: CriterionBreakdown[];
   keyFactors: string[];
   recommendedActions: string[];
 
