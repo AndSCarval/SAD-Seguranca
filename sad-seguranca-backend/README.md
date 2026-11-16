@@ -1,167 +1,227 @@
 # SAD-Segurança — Backend
 
-Backend do **SAD-Segurança** (Sistema de Apoio à Decisão para Priorização de Riscos de Segurança da Informação).
+API e motor oficial de decisão do **SAD-Segurança** (*Sistema de Apoio à Decisão para Priorização de Riscos de Segurança da Informação*).
 
-Este serviço é responsável pela persistência do portfólio de aplicações, controle de versões de metodologia de risco, ponderação de pesos de indicadores (WSM), regras de salvaguarda, perfis de clusterização (K-Means), histórico imutável de avaliações de risco e registro de simulações.
-
----
-
-## 1. Tecnologias Utilizadas
-
-- **Java**: 21 (LTS)
-- **Spring Boot**: 3.3.5
-- **Spring Web**: Camada REST e MVC
-- **Spring Data JPA & Hibernate**: Persistência relacional com validação estrita de schema (`validate`)
-- **PostgreSQL**: SGBD Relacional principal com suporte a UUID, JSONB e integridade referencial
-- **Flyway**: Versionamento e migração automatizada do banco de dados
-- **Bean Validation (Hibernate Validator)**: Validação de regras e restrições de integridade em nível de aplicação
-- **Maven**: Gerenciamento de dependências e build
+Este serviço é responsável pelo gerenciamento cadastral do portfólio de aplicações corporativas, pelo cálculo oficial e auditável do **RPI (*Risk Priority Index*)**, pela aplicação do motor de regras determinísticas de salvaguarda (**R1 a R4**), pelo controle de versões de metodologia e pela preservação de um histórico imutável de avaliações com *snapshot* integral dos indicadores avaliados.
 
 ---
 
-## 2. Arquitetura e Estrutura de Pacotes
+## 1. Visão Geral e Propósito Decisório
 
-O backend adota o padrão de **Monólito Modular**, preparado para acomodar os módulos de aplicações, avaliação de riscos, regras, simulações, análises estatísticas e autenticação:
+Organizações frequentemente mantêm dezenas ou centenas de aplicações com diferentes níveis de exposição, criticidade para o negócio, sensibilidade de dados e passivos de vulnerabilidades. Decisões puramente intuitivas tendem a priorizar apenas o volume bruto de falhas ou a urgência percebida de momento, gerando desperdício de esforço operacional.
+
+Para resolver esse problema, o **SAD-Segurança** adota um **modelo de decisão híbrido**, combinando:
+
+1. **Avaliação Quantitativa Multicritério — WSM (*Weighted Sum Model*)**: sintetiza oito indicadores heterogêneos em um índice único contínuo (**RPI**, de `0,0` a `100,0`), permitindo ranquear e comparar aplicações objetivamente.
+2. **Motor de Regras Determinísticas de Salvaguarda (`R1` a `R4`)**: atua como camada de governança sobre o resultado quantitativo, impedindo que a compensação linear do WSM mascare situações críticas inaceitáveis (como dados regulados pela LGPD expostos na Internet com falhas críticas) ou desperdice recursos em ativos internos de baixo impacto.
+3. **Rastreabilidade por *Snapshot* e Versão Metodológica**: cada avaliação registra em tabela própria (`assessment_indicators`) o retrato exato dos oito indicadores no momento da avaliação, vinculado à versão da metodologia (`methodology_versions`) utilizada, garantindo que alterações cadastrais posteriores não distorçam avaliações históricas já emitidas.
+
+---
+
+## 2. Tecnologias Utilizadas
+
+- **Java 21 (LTS)** e **Spring Boot 3.3.5**
+- **Spring Web (REST MVC)** e **Bean Validation** (`jakarta.validation`)
+- **Spring Data JPA / Hibernate** com validação estrita de schema (`ddl-auto: validate`)
+- **PostgreSQL** (persistência relacional com suporte a `UUID` e `JSONB`)
+- **Flyway** (migrations versionadas `V1` a `V13`)
+- **JUnit 5 / Mockito / MockMvc** (testes unitários e de integração)
+- **Maven** (build e gestão de dependências)
+
+---
+
+## 3. Fundamentação Quantitativa: WSM, Normalização, RPI e Regras
+
+### 3.1. Por que normalizar os indicadores?
+
+Os oito indicadores de entrada possuem naturezas e escalas completamente distintas (contagens absolutas de vulnerabilidades, categorias qualitativas como `VITAL`, valores booleanos e volume de usuários na casa de dezenas de milhares). Somá-los diretamente produziria distorção severa em favor das variáveis de maior magnitude numérica (como quantidade de usuários).
+
+Por isso, antes da ponderação, cada critério é convertido para uma escala adimensional comum no intervalo **`[0,0 , 1,0]`**, onde `0,0` representa ausência de contribuição ao risco naquele critério e `1,0` representa o patamar máximo ou teto de saturação definido pela metodologia.
+
+### 3.2. Normalização dos 8 Critérios e Justificativas
+
+| Código do Indicador (`indicatorCode`) | Tipo / Domínio | Regra de Normalização (`Iᵢ ∈ [0, 1]`) | Justificativa Metodológica |
+| :--- | :--- | :--- | :--- |
+| `critical_vulnerabilities` | Inteiro (`>= 0`) | `min(valor / 5, 1,0)` | A saturação em **5 falhas críticas** evita que valores extremos (ex.: 40 falhas) comprimam o peso dos demais critérios; a partir de 5 vulnerabilidades críticas, a exposição já é considerada máxima neste eixo. |
+| `business_criticality` | `BAIXA`, `MEDIA`, `ALTA`, `VITAL` | `BAIXA = 0,25`, `MEDIA = 0,50`, `ALTA = 0,75`, `VITAL = 1,00` | Mapeia em escala linear crescente o impacto potencial de uma parada ou comprometimento sobre a continuidade dos negócios. |
+| `data_sensitivity` | `PUBLICO`, `INTERNO`, `CONFIDENCIAL`, `RESTRITO_LGPD` | `PUBLICO = 0,25`, `INTERNO = 0,50`, `CONFIDENCIAL = 0,75`, `RESTRITO_LGPD = 1,00` | Reflete o ônus jurídico, regulatório e reputacional caso haja vazamento ou acesso indevido aos dados tratados pela aplicação. |
+| `internet_exposure` | Booleano (`true` / `false`) | `true = 1,00`, `false = 0,00` | Critério binário de exposição de superfície: aplicações diretamente acessíveis pela Internet possuem vetor imediato de ataque externo. |
+| `total_vulnerabilities` | Inteiro (`>= 0`) | `min(valor / 25, 1,0)` | Captura o passivo geral de segurança e a amplitude da superfície de ataque, saturando a escala em **25 vulnerabilidades totais**. |
+| `incident_history` | Inteiro (`>= 0`) | `min(valor / 4, 1,0)` | Histórico recorrente de falhas (teto em **4 incidentes**) sinaliza controles frágeis ou exposição persistente ao longo do tempo. |
+| `days_since_last_audit` | Inteiro (`>= 0`) | `min(valor / 365, 1,0)` | Mede o *drift* de conformidade de maneira proporcional ao intervalo sem revisão independente, atingindo o máximo após **1 ano (365 dias)** sem auditoria. |
+| `user_count` | Inteiro (`>= 0`) | `>= 50.000 → 1,00`<br>`>= 10.000 → 0,75`<br>`>= 1.000 → 0,50`<br>`>= 100 → 0,25`<br>`< 100 → 0,10` | Faixas logarítmicas por ordem de grandeza evitam que diferenças pequenas em bases massivas distorçam o índice, mantendo impacto proporcional ao alcance operacional. |
+
+---
+
+### 3.3. Modelo de Soma Ponderada (WSM) e Cálculo do RPI
+
+Após a normalização, o **RPI (*Risk Priority Index*)** é obtido pelo **Modelo de Soma Ponderada (*Weighted Sum Model* — WSM)**, multiplicado por `100`, limitado ao intervalo `[0,0 , 100,0]` e arredondado para **1 casa decimal** (`HALF_UP`):
 
 ```text
-sad-seguranca-backend/
-├── src/
-│   ├── main/
-│   │   ├── java/br/com/sadseguranca/
-│   │   │   ├── config/          # Configurações gerais (CORS, WebMvc, Beans)
-│   │   │   ├── controller/      # Endpoints REST (ex: HealthController)
-│   │   │   ├── dto/             # Objetos de transferência de dados (Records)
-│   │   │   ├── entity/          # Entidades JPA com mapeamento para PostgreSQL
-│   │   │   ├── enums/           # Enumerações de domínio (UserRole, PriorityLevel, etc.)
-│   │   │   ├── exception/       # Exceções de negócio e GlobalExceptionHandler
-│   │   │   ├── mapper/          # Mapeadores Entity <-> DTO
-│   │   │   ├── repository/      # Interfaces Spring Data JPA Repositories
-│   │   │   ├── service/         # Serviços de domínio com regras de negócio e transações
-│   │   │   └── SadSegurancaApplication.java
-│   │   └── resources/
-│   │       ├── db/migration/    # Scripts SQL versionados do Flyway (V1 a V12)
-│   │       └── application.yml  # Configurações do Spring Boot e DataSource
-│   └── test/
-│       └── java/br/com/sadseguranca/ # Testes de integração de contexto, Flyway e regras
-├── pom.xml
-└── README.md
+RPI = arredondamento_1( lim_[0,100]( ( Σ (Iᵢ × wᵢ) ) × 100 ) )
 ```
 
----
+onde `Iᵢ` é o valor normalizado do critério `i` e `wᵢ` é o peso oficial vinculado à versão da metodologia (`Σ wᵢ = 1,0000`).
 
-## 3. Modelo do Banco de Dados e Migrations
+#### Distribuição de Pesos na Metodologia Inicial (`1.0.0`)
 
-A evolução da base de dados é 100% gerenciada pelo **Flyway**, garantindo reprodutibilidade e rastreabilidade:
+| Critério | Peso (`wᵢ`) | Participação no RPI | Justificativa da Ponderação |
+| :--- | :---: | :---: | :--- |
+| Vulnerabilidades Críticas (`critical_vulnerabilities`) | `0,2500` | **25%** | Principal vetor técnico explorável de impacto imediato. |
+| Criticidade do Negócio (`business_criticality`) | `0,2000` | **20%** | Determina a severidade operacional e financeira de uma eventual indisponibilidade. |
+| Sensibilidade dos Dados (`data_sensitivity`) | `0,1500` | **15%** | Pondera o risco regulatório (LGPD) e de sigilo corporativo. |
+| Exposição à Internet (`internet_exposure`) | `0,1000` | **10%** | Amplifica significativamente a alcançabilidade por atacantes externos. |
+| Vulnerabilidades Totais (`total_vulnerabilities`) | `0,1000` | **10%** | Representa o volume agregado da dívida técnica de segurança. |
+| Histórico de Incidentes (`incident_history`) | `0,1000` | **10%** | Evidencia vulnerabilidade prática já materializada anteriormente. |
+| Dias desde a Última Auditoria (`days_since_last_audit`) | `0,0500` | **5%** | Mede defasagem de governança sem sobrepor falhas técnicas ativas. |
+| Quantidade de Usuários (`user_count`) | `0,0500` | **5%** | Diferencia o raio de alcance operacional em caso de falha. |
+| **Total** | **`1,0000`** | **100%** | Equilíbrio entre risco técnico/exposição e impacto estrutural/governança. |
 
-| Migration | Tabela / Objeto | Descrição |
-| :--- | :--- | :--- |
-| `V1__create_users.sql` | `users` | Gestão de usuários e perfis (`CISO`, `RISK_ANALYST`, `AUDITOR`, `SECURITY_OPERATOR`). |
-| `V2__create_applications.sql` | `applications` | Cadastro do portfólio de aplicações e métricas de risco atuais. |
-| `V3__create_methodology_versions.sql` | `methodology_versions` | Versionamento de metodologias de cálculo de risco. |
-| `V4__create_risk_weights.sql` | `risk_weights` | Pesos ponderados por indicador para cada versão da metodologia. |
-| `V5__create_risk_rules.sql` | `risk_rules` | Regras de salvaguarda vinculadas à versão metodológica. |
-| `V6__create_clusters.sql` | `clusters` | Perfis de clusterização (K-Means) com centróides em formato `JSONB`. |
-| `V7__create_risk_assessments.sql` | `risk_assessments` | Histórico imutável de avaliações de risco geradas (score RPI e Prioridade). |
-| `V8__create_assessment_indicators.sql` | `assessment_indicators` | Snapshot dos indicadores no momento exato da avaliação (relação 1:1 com PK/FK). |
-| `V9__create_assessment_rules.sql` | `assessment_rules` | Registro das regras de salvaguarda disparadas durante a avaliação. |
-| `V10__create_simulations.sql` | `simulations` | Histórico de simulações de impacto de risco (What-if). |
-| `V11__create_simulation_indicators.sql` | `simulation_indicators` | Indicadores simulados da aplicação (relação 1:1 com PK/FK). |
-| `V12__seed_initial_methodology_and_rules.sql` | Dados Iniciais | Carga da metodologia `1.0.0`, pesos ponderados (soma = 1.0) e regras `R1` a `R4`. |
+#### Decomposição Oficial por Critério (`criteriaBreakdown`)
 
-### Metodologia Inicial (1.0.0) e Pesos Cadastrados
-
-A metodologia inicial está calibrada com os pesos:
-- `critical_vulnerabilities`: **0.2500** (25%)
-- `business_criticality`: **0.2000** (20%)
-- `data_sensitivity`: **0.1500** (15%)
-- `internet_exposure`: **0.1000** (10%)
-- `total_vulnerabilities`: **0.1000** (10%)
-- `incident_history`: **0.1000** (10%)
-- `days_since_last_audit`: **0.0500** (5%)
-- `user_count`: **0.0500** (5%)
-- **Soma Total**: **1.0000** (100%)
-
-### Regras de Salvaguarda Cadastradas (Frontend Compatibility)
-
-1. **R1 (Hard Stop LGPD)**: Aplicações expostas à Internet com dados `RESTRITO_LGPD` e vulnerabilidades críticas ativas são forçadas diretamente para prioridade máxima **P1**.
-2. **R2 (Audit overdue)**: Aplicações com criticidade de negócio `VITAL` e mais de 180 dias sem auditoria formal têm sua prioridade elevada em um nível (**P4 → P3 → P2 → P1**).
-3. **R3 (Low impact)**: Aplicações de rede interna com dados `PUBLICO` e até 100 usuários têm prioridade limitada no teto **P4**, preservando verba operacional.
-4. **R4 (Technical debt)**: Aplicações com 15 ou mais vulnerabilidades totais geram alerta de dívida técnica e ampla superfície de exposição.
+Para permitir auditabilidade e transparência sem que o frontend precise recalcular fórmulas, cada avaliação retorna a lista `criteriaBreakdown` com os oito critérios calculados sobre o *snapshot* (`assessment_indicators`) e os pesos da metodologia vinculada à própria avaliação:
+- `indicatorCode`: identificador do critério;
+- `observedValue`: valor bruto capturado no momento da avaliação;
+- `normalizedValue`: valor normalizado `Iᵢ` na escala `[0, 1]`;
+- `weight`: peso `wᵢ` da versão metodológica utilizada;
+- `contributionPoints`: contribuição individual `(Iᵢ × wᵢ × 100)`, mantida com **4 casas decimais** de precisão para que a soma das oito contribuições reproduza fielmente o RPI oficial quando arredondada para 1 casa decimal.
 
 ---
 
-## 4. Configuração de Variáveis de Ambiente
+### 3.4. Faixas Quantitativas de Prioridade (`initialPriority`)
 
-O acesso ao PostgreSQL é configurado via variáveis de ambiente, sem expor credenciais fixas no código:
+A partir do RPI calculado, o sistema atribui a prioridade quantitativa inicial:
 
-| Variável | Descrição | Valor Padrão (Local) |
-| :--- | :--- | :--- |
-| `DB_URL` | URL JDBC de conexão com o banco | `jdbc:postgresql://localhost:5432/sad_seguranca` |
-| `DB_USERNAME` | Usuário do PostgreSQL | `postgres` |
-| `DB_PASSWORD` | Senha do PostgreSQL | `postgres` |
+| Prioridade | Faixa de RPI | Significado Operacional |
+| :---: | :---: | :--- |
+| **P1** | `RPI >= 75,0` | Risco crítico — resposta e remediação imediatas. |
+| **P2** | `55,0 <= RPI < 75,0` | Risco alto — tratamento prioritário no ciclo atual. |
+| **P3** | `35,0 <= RPI < 55,0` | Risco médio — planejamento em backlog técnico. |
+| **P4** | `RPI < 35,0` | Risco baixo — monitoramento contínuo padrão. |
 
 ---
 
-## 5. Como Executar Localmente
+### 3.5. Motor de Regras Determinísticas de Salvaguarda (`R1` a `R4`)
+
+Uma limitação conhecida do WSM puro é a **compensação linear**: notas baixas em critérios secundários podem reduzir o score médio e ocultar uma combinação perigosa, ou, inversamente, uma soma moderada pode recomendar esforço alto para um sistema irrelevante. Para corrigir essa limitação, o motor avalia **quatro regras explícitas** em ordem determinística de precedência, preservando `initialPriority` (antes das regras) e `priority` (prioridade final):
+
+1. **R1 — *Hard Stop* LGPD (`FORCED_P1`)**
+   - **Condição**: `internetExposed = true`, `dataSensitivity = RESTRITO_LGPD` e `criticalVulnerabilities >= 1`.
+   - **Efeito**: força a prioridade final diretamente para **P1**.
+   - **Justificativa**: combinação direta de dados pessoais restritos, acesso público e falha crítica explorável representa risco regulatório e de vazamento inaceitável, independentemente de outros indicadores favoráveis.
+2. **R2 — Auditoria Vencida em Ativo Vital (`ELEVATED_PRIORITY`)**
+   - **Condição**: `businessCriticality = VITAL` e `daysSinceLastAudit > 180`.
+   - **Efeito**: eleva a prioridade em **1 faixa** (`P4 → P3 → P2 → P1`, com teto em `P1`).
+   - **Justificativa**: como o peso quantitativo de auditoria é de apenas 5%, o WSM isolado não puniria suficientemente a falta de revisão periódica em um sistema vital para o negócio.
+3. **R3 — Baixo Impacto Operacional (`FORCED_P4`)**
+   - **Condição**: `internetExposed = false`, `dataSensitivity = PUBLICO` e `userCount <= 100`.
+   - **Efeito**: limita a prioridade final ao teto **P4**, **exceto** se a regra `R1` tiver sido acionada.
+   - **Justificativa**: evita dispersão de orçamento e esforço da equipe de segurança em sistemas internos isolados de alcance restrito e sem dados sensíveis.
+4. **R4 — Alerta de Dívida Técnica (`TECHNICAL_DEBT_ALERT`)**
+   - **Condição**: `totalVulnerabilities >= 15`.
+   - **Efeito**: ativa `technicalDebtAlert = true` e registra o alerta `R4`, **sem alterar a prioridade final**.
+   - **Justificativa**: sinaliza ampla superfície de ataque e necessidade de saneamento estrutural no backlog, sem distorcer a urgência de incidentes críticos imediatos.
+
+---
+
+## 4. Arquitetura e Banco de Dados
+
+O backend segue uma estrutura modular organizada em `br.com.sadseguranca`:
+
+- `controller/`: endpoints REST (`/api/applications`, `/api/assessments`, `/api/health`).
+- `service/`: regras de negócio (`ApplicationService`, `RiskCalculationService`, `RiskRuleEngineService`, `RiskAssessmentService`, `MethodologyService`).
+- `entity/` e `repository/`: entidades JPA e repositórios Spring Data.
+- `dto/` e `mapper/`: contratos de API (*records*) e mapeadores isolados do domínio.
+- `exception/`: tratamento centralizado de erros (`GlobalExceptionHandler`) padronizado via `ErrorResponse`.
+
+### Consistência Cadastral de Vulnerabilidades
+No cadastro e na edição de aplicações (`ApplicationService`), o backend valida que **`criticalVulnerabilities <= totalVulnerabilities`**, rejeitando payloads inconsistentes com HTTP `400 Bad Request` (`BusinessException`), garantindo coerência semântica dos indicadores antes de qualquer avaliação.
+
+### Migrations Gerenciadas pelo Flyway (`V1` a `V13`)
+
+| Migration | Tabela / Objetivo |
+| :--- | :--- |
+| `V1__create_users.sql` | Tabela `users` com perfis de acesso (`CISO`, `RISK_ANALYST`, `AUDITOR`, `SECURITY_OPERATOR`). |
+| `V2__create_applications.sql` | Tabela `applications` com os 8 indicadores cadastrais e controle de exclusão lógica (`active`). |
+| `V3__create_methodology_versions.sql` | Versionamento das metodologias de risco (`methodology_versions`). |
+| `V4__create_risk_weights.sql` | Pesos dos critérios associados a cada versão metodológica (`risk_weights`). |
+| `V5__create_risk_rules.sql` | Catálogo das regras vinculadas à metodologia (`risk_rules`). |
+| `V6__create_clusters.sql` | Estrutura de perfis K-Means e centróides em `JSONB` (`clusters`). |
+| `V7__create_risk_assessments.sql` | Registro histórico imutável de avaliações (`risk_assessments`). |
+| `V8__create_assessment_indicators.sql` | *Snapshot* 1:1 dos 8 indicadores no instante da avaliação (`assessment_indicators`). |
+| `V9__create_assessment_rules.sql` | Regras efetivamente disparadas em cada avaliação (`assessment_rules`). |
+| `V10__create_simulations.sql` | Estrutura de registro de simulações (*What-If*). |
+| `V11__create_simulation_indicators.sql` | Indicadores simulados vinculados à simulação. |
+| `V12__seed_initial_methodology_and_rules.sql` | Carga inicial da metodologia `1.0.0`, pesos (`soma = 1,0000`) e regras `R1`–`R4`. |
+| `V13__add_initial_priority_and_technical_debt_to_risk_assessments.sql` | Adiciona `initial_priority` e `technical_debt_alert` em `risk_assessments`. |
+
+---
+
+## 5. Principais Endpoints REST
+
+CORS configurado para aceitar o frontend em `http://localhost:4200`.
+
+### Aplicações (`/api/applications`)
+- `GET /api/applications` — lista aplicações ativas ordenadas por nome.
+- `GET /api/applications/{id}` — busca aplicação ativa por UUID.
+- `POST /api/applications` — cadastra nova aplicação (valida unicidade de código e `criticalVulnerabilities <= totalVulnerabilities`).
+- `PUT /api/applications/{id}` — atualiza dados cadastrais e indicadores da aplicação ativa.
+- `DELETE /api/applications/{id}` — realiza inativação lógica (`active = false`), preservando o histórico de avaliações.
+
+### Avaliações de Risco (`/api/assessments`)
+- `POST /api/assessments/applications/{applicationId}` — executa avaliação oficial completa (RPI, `initialPriority`, regras `R1`–`R4`, *snapshot* e `criteriaBreakdown`).
+- `POST /api/assessments` — executa avaliação oficial informando `applicationId` e `assessedBy` opcional no corpo da requisição.
+- `GET /api/assessments/{id}` — consulta avaliação pelo UUID, incluindo `criteriaBreakdown` e regras acionadas.
+- `GET /api/assessments/applications/{applicationId}` — retorna o histórico de avaliações da aplicação (mais recente primeiro).
+- `GET /api/assessments/applications/{applicationId}/latest` — retorna a avaliação mais recente da aplicação ativa (`404` caso nunca tenha sido avaliada).
+
+### Saúde do Serviço
+- `GET /api/health` — verifica disponibilidade da API.
+
+---
+
+## 6. Configuração e Execução Local
 
 ### Pré-requisitos
-- **Java 21** ou superior instalado (`java -version`)
-- **Maven 3.9+** instalado (`mvn -version`)
-- **PostgreSQL 15+** em execução (`localhost:5432`)
+- **Java 21+** (`java -version`)
+- **Maven 3.9+** (`mvn -version`)
+- **PostgreSQL 15+** em execução na porta `5432`
 
-### Passo 1: Criar o Banco de Dados
-Acesse o terminal do PostgreSQL e crie o banco `sad_seguranca`:
+### Variáveis de Ambiente
 
-```bash
-# Via psql
-psql -U postgres -h localhost -c "CREATE DATABASE sad_seguranca;"
-```
+| Variável | Descrição | Valor Padrão (Testes) |
+| :--- | :--- | :--- |
+| `DB_URL` | URL JDBC do PostgreSQL | `jdbc:postgresql://localhost:5432/sad_seguranca` |
+| `DB_USERNAME` | Usuário do banco de dados |
+| `DB_PASSWORD` | Senha do banco de dados |
 
-### Passo 2: Configurar as Variáveis de Ambiente (Opcional se utilizar os valores padrão)
+*(No ambiente principal em `application.yml`, `DB_USERNAME` e `DB_PASSWORD` são lidos das variáveis de ambiente).*
 
-No PowerShell (Windows):
-```powershell
-$env:DB_URL="jdbc:postgresql://localhost:5432/sad_seguranca"
-$env:DB_USERNAME="postgres"
-$env:DB_PASSWORD="sua_senha_aqui"
-```
+### Passo a Passo
 
-No Bash (Linux / macOS):
-```bash
-export DB_URL="jdbc:postgresql://localhost:5432/sad_seguranca"
-export DB_USERNAME="postgres"
-export DB_PASSWORD="sua_senha_aqui"
-```
+1. **Criar o banco de dados no PostgreSQL**:
+   ```bash
+   psql -U postgres -h localhost -c "CREATE DATABASE sad_seguranca;"
+   ```
 
-### Passo 3: Compilar e Executar os Testes
-Para compilar o projeto, executar todas as migrations do Flyway e rodar os testes de integração e validação de schema:
+2. **Definir as variáveis de ambiente** (exemplo em PowerShell):
+   ```powershell
+   $env:DB_URL="jdbc:postgresql://localhost:5432/sad_seguranca"
+   $env:DB_USERNAME="postgres"
+   $env:DB_PASSWORD="sua_senha_aqui"
+   ```
 
-```bash
-mvn clean test
-```
+3. **Executar os testes automatizados** (unitários, controllers e integração com Flyway/PostgreSQL):
+   ```bash
+   mvn clean test
+   ```
 
-### Passo 4: Iniciar a Aplicação
-Para rodar a aplicação Spring Boot:
+4. **Iniciar a API na porta `8080`**:
+   ```bash
+   mvn spring-boot:run
+   ```
 
-```bash
-mvn spring-boot:run
-```
-
-A aplicação subirá na porta **8080**.
-
-### Passo 5: Testar o Endpoint de Saúde
-No terminal ou navegador:
-
-```bash
-curl http://localhost:8080/api/health
-```
-
-Resposta esperada:
-```json
-{
-  "service": "sad-seguranca-backend",
-  "stage": "ETAPA_01_INITIAL_STRUCTURE",
-  "status": "UP",
-  "timestamp": "2026-11-03T..."
-}
-```
+5. **Validar a saúde da aplicação**:
+   ```bash
+   curl http://localhost:8080/api/health
+   ```
