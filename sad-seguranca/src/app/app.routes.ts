@@ -12,37 +12,37 @@ export const routes: Routes = [
     path: 'login',
     component: LoginComponent,
     canActivate: [guestGuard],
-    title: 'Login Corporativo | SAD-Segurança'
+    title: 'Login Corporativo | Aegis'
   },
   {
     path: 'register',
     loadComponent: () => import('./features/register/register.component').then(m => m.RegisterComponent),
     canActivate: [guestGuard],
-    title: 'Criar Conta | SAD-Segurança'
+    title: 'Criar Conta | Aegis'
   },
   {
     path: 'dashboard',
     component: DashboardComponent,
     canActivate: [authGuard, permissionGuard('DASHBOARD_VIEW')],
-    title: 'Dashboard Principal | SAD-Segurança'
+    title: 'Dashboard Principal | Aegis'
   },
   {
     path: 'simulation',
     component: SimulationComponent,
     canActivate: [authGuard, permissionGuard('SIMULATIONS_EXECUTE')],
-    title: 'Módulo de Simulação | SAD-Segurança'
+    title: 'Módulo de Simulação | Aegis'
   },
   {
     path: 'reports',
     component: ReportsComponent,
     canActivate: [authGuard, permissionGuard('REPORTS_VIEW')],
-    title: 'Relatórios e Decisão | SAD-Segurança'
+    title: 'Relatórios e Decisão | Aegis'
   },
   {
     path: 'users',
     loadComponent: () => import('./features/users/users.component').then(m => m.UsersComponent),
     canActivate: [authGuard, permissionGuard('USERS_MANAGE')],
-    title: 'Gerenciar Usuários | SAD-Segurança'
+    title: 'Gerenciar Usuários | Aegis'
   },
   {
     path: '',

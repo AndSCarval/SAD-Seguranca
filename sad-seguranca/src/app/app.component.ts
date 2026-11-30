@@ -30,12 +30,38 @@ import { AuthService } from './core/services/auth.service';
   `,
   styles: [`
     .app-layout {
+      position: relative;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      background: #090d16;
+      background:
+        radial-gradient(circle at top left, rgba(212, 175, 55, 0.055), transparent 36%),
+        radial-gradient(circle at bottom right, rgba(212, 175, 55, 0.045), transparent 36%),
+        #090d16;
       color: #f1f5f9;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      box-shadow:
+        inset 0 0 0 1px rgba(212, 175, 55, 0.16),
+        inset 0 0 42px rgba(212, 175, 55, 0.045);
+
+      &::before {
+        content: '';
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(212, 175, 55, 0.55) 25%,
+          rgba(230, 200, 110, 0.72) 50%,
+          rgba(212, 175, 55, 0.55) 75%,
+          transparent 100%
+        );
+        pointer-events: none;
+        z-index: 2000;
+      }
     }
 
     .main-container {

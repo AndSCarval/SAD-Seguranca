@@ -1,6 +1,14 @@
-/* Global Styles - SAD-Segurança */
+/* Global Styles - Aegis */
 @use './styles/animations';
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+
+:root {
+  --aegis-gold: #d4af37;
+  --aegis-gold-soft: #e6c86e;
+  --aegis-gold-border: rgba(212, 175, 55, 0.22);
+  --aegis-gold-border-strong: rgba(212, 175, 55, 0.42);
+  --aegis-gold-glow: rgba(212, 175, 55, 0.08);
+}
 
 *, *::before, *::after {
   box-sizing: border-box;
@@ -33,7 +41,7 @@ html, body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: rgba(212, 175, 55, 0.45);
 }
 
 /* Buttons and Links default behavior */

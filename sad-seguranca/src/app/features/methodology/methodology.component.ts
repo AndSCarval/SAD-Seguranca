@@ -8,7 +8,7 @@ import { CommonModule } from '@angular/common';
   template: `
     <div class="methodology-page">
       <div class="page-header">
-        <div class="breadcrumbs">SAD-Segurança / Documentação Científica</div>
+        <div class="breadcrumbs">Aegis / Documentação Científica</div>
         <h1>Metodologia, Fluxograma & Arquitetura do SAD</h1>
         <p class="header-desc">
           Fundamentação formal do modelo híbrido de apoio à decisão, fluxograma do sistema e roteiro de evolução técnica (Spring Boot + PostgreSQL).
@@ -104,7 +104,7 @@ import { CommonModule } from '@angular/common';
         </div>
 
         <p class="doc-text">
-          Em conformidade com as boas práticas de integridade científica, <strong>o SAD-Segurança não simula métricas artificiais de Machine Learning (como acurácia empírica ou F1-score)</strong>, pois classificadores supervisionados demandam bases históricas reais rotuladas com centenas de incidentes confirmados. 
+          Em conformidade com as boas práticas de integridade científica, <strong>o Aegis não simula métricas artificiais de Machine Learning (como acurácia empírica ou F1-score)</strong>, pois classificadores supervisionados demandam bases históricas reais rotuladas com centenas de incidentes confirmados. 
           Em vez disso, utiliza um modelo <strong>multicritério determinístico explicável (WSM + K-Means + Regras)</strong> altamente adequado para suporte à decisão gerencial.
         </p>
 

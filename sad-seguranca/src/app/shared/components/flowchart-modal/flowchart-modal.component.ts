@@ -116,7 +116,7 @@ import { CommonModule } from '@angular/common';
             <div class="note-content">
               <h4>Nota de Integridade Científica & Metodológica</h4>
               <p>
-                O SAD-Segurança utiliza um modelo determinístico explicável baseado em <strong>WSM (Weighted Sum Model)</strong>, 
+                O Aegis utiliza um modelo determinístico explicável baseado em <strong>WSM (Weighted Sum Model)</strong>, 
                 <strong>K-Means Clustering</strong> e <strong>Sistemas Baseados em Regras (Rule-Based Systems)</strong>, 
                 alinhado aos frameworks NIST SP 800-30 e OWASP. O sistema não utiliza nem simula acurácia empírica artificial de classificadores caixa-preta.
               </p>

@@ -19,7 +19,7 @@ import { UserProfile } from '../../../core/models/user-session.model';
           </svg>
         </div>
         <div class="brand-text">
-          <span class="brand-title"><span class="brand-accent">SAD</span>-Segurança</span>
+          <span class="brand-title"><span class="brand-accent">Aegis</span></span>
           <span class="brand-subtitle">Priorização de Riscos de Segurança</span>
         </div>
       </div>
@@ -63,7 +63,8 @@ import { UserProfile } from '../../../core/models/user-session.model';
     .navbar {
       height: 60px;
       background: #090d16;
-      border-bottom: 1px solid #1a2234;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.22);
+      box-shadow: 0 1px 14px rgba(212, 175, 55, 0.05);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -80,14 +81,16 @@ import { UserProfile } from '../../../core/models/user-session.model';
     }
 
     .brand-logo {
-      background: linear-gradient(135deg, #3b82f6, #6366f1);
-      color: white;
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.2), rgba(37, 99, 235, 0.25));
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      color: #e6c86e;
       width: 36px;
       height: 36px;
       border-radius: 8px;
       display: flex;
       align-items: center;
       justify-content: center;
+      box-shadow: 0 0 14px rgba(212, 175, 55, 0.12);
     }
 
     .brand-text {
@@ -102,7 +105,8 @@ import { UserProfile } from '../../../core/models/user-session.model';
       letter-spacing: -0.01em;
 
       .brand-accent {
-        color: #38bdf8;
+        color: #e6c86e;
+        letter-spacing: 0.04em;
       }
     }
 
@@ -169,7 +173,7 @@ import { UserProfile } from '../../../core/models/user-session.model';
       background: #131c2e;
       padding: 3px 10px 3px 4px;
       border-radius: 20px;
-      border: 1px solid #1e293b;
+      border: 1px solid rgba(212, 175, 55, 0.2);
     }
 
     .avatar {

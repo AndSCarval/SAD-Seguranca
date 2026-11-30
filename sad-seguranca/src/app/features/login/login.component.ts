@@ -21,7 +21,7 @@ import { AuthService } from '../../core/services/auth.service';
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
             </svg>
           </div>
-          <h1>SAD-Segurança</h1>
+          <h1>Aegis</h1>
           <p class="subtitle">Sistema de Apoio à Decisão para Priorização de Riscos</p>
         </div>
 
@@ -86,29 +86,65 @@ import { AuthService } from '../../core/services/auth.service';
             Não tem uma conta?
             <a routerLink="/register" class="auth-link">Cadastre-se</a>
           </p>
-          <span class="footer-note">Ambiente Seguro • SAD-Segurança</span>
+          <span class="footer-note">Ambiente Seguro • Aegis</span>
         </div>
       </div>
     </div>
   `,
   styles: [`
     .login-wrapper {
+      position: relative;
+      overflow: hidden;
       min-height: 100vh;
-      background: #090d16;
+      background-color: #090d16;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 24px;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: url('/images/aegis-shield-bg.png');
+        background-position: center;
+        background-size: cover;
+        background-repeat: no-repeat;
+        opacity: 0.28;
+        filter: saturate(0.85) contrast(1.04);
+        pointer-events: none;
+      }
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+          circle at center,
+          rgba(9, 13, 22, 0.28) 0%,
+          rgba(9, 13, 22, 0.78) 68%,
+          rgba(9, 13, 22, 0.94) 100%
+        );
+        box-shadow:
+          inset 0 0 0 1px rgba(212, 175, 55, 0.2),
+          inset 0 0 56px rgba(212, 175, 55, 0.06);
+        pointer-events: none;
+      }
     }
 
     .login-card {
+      position: relative;
+      z-index: 1;
       width: 100%;
       max-width: 440px;
-      background: #0f1624;
-      border: 1px solid #1e293b;
+      background: rgba(15, 22, 36, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(212, 175, 55, 0.28);
       border-radius: 12px;
       padding: 36px 32px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      box-shadow:
+        0 16px 40px rgba(0, 0, 0, 0.62),
+        0 0 24px rgba(212, 175, 55, 0.06);
     }
 
     .brand-header {
@@ -118,13 +154,15 @@ import { AuthService } from '../../core/services/auth.service';
       .brand-icon {
         width: 48px;
         height: 48px;
-        background: linear-gradient(135deg, #3b82f6, #6366f1);
-        color: white;
+        background: linear-gradient(135deg, rgba(212, 175, 55, 0.2), rgba(37, 99, 235, 0.25));
+        border: 1px solid rgba(212, 175, 55, 0.45);
+        color: #e6c86e;
         border-radius: 10px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         margin-bottom: 14px;
+        box-shadow: 0 0 16px rgba(212, 175, 55, 0.14);
       }
 
       h1 {
@@ -132,7 +170,7 @@ import { AuthService } from '../../core/services/auth.service';
         font-size: 1.5rem;
         font-weight: 700;
         color: #f8fafc;
-        letter-spacing: -0.01em;
+        letter-spacing: 0.02em;
       }
 
       .subtitle {
@@ -192,8 +230,8 @@ import { AuthService } from '../../core/services/auth.service';
 
         &:focus {
           outline: none;
-          border-color: #3b82f6;
-          box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+          border-color: rgba(212, 175, 55, 0.65);
+          box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.16);
         }
 
         &:disabled {
@@ -249,7 +287,7 @@ import { AuthService } from '../../core/services/auth.service';
       }
 
       .auth-link {
-        color: #60a5fa;
+        color: #e6c86e;
         font-weight: 600;
         text-decoration: none;
         margin-left: 4px;

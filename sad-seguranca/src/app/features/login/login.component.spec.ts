@@ -169,4 +169,12 @@ describe('LoginComponent', () => {
       expect(component.errorMessage).toContain(c.expectedText);
     }
   });
+
+  it('deve renderizar a marca Aegis na tela de login', () => {
+    const titleEl = fixture.nativeElement.querySelector('.brand-header h1') as HTMLElement | null;
+    const footerEl = fixture.nativeElement.querySelector('.footer-note') as HTMLElement | null;
+
+    expect(titleEl?.textContent?.trim()).toBe('Aegis');
+    expect(footerEl?.textContent?.trim()).toContain('Aegis');
+  });
 });

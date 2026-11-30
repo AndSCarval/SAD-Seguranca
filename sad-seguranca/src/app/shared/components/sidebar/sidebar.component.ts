@@ -97,7 +97,7 @@ import { PermissionService } from '../../../core/services/permission.service';
     .sidebar {
       width: 240px;
       background: #090d16;
-      border-right: 1px solid #1a2234;
+      border-right: 1px solid rgba(212, 175, 55, 0.16);
       display: flex;
       flex-direction: column;
       height: calc(100vh - 60px);
@@ -144,7 +144,7 @@ import { PermissionService } from '../../../core/services/permission.service';
         bottom: 7px;
         width: 3px;
         border-radius: 0 3px 3px 0;
-        background: #3b82f6;
+        background: linear-gradient(180deg, #e6c86e, #b88a28);
         opacity: 0;
         transform: scaleY(0.5);
         transition: opacity 180ms var(--sad-ease-standard), transform 180ms var(--sad-ease-standard);
@@ -157,9 +157,9 @@ import { PermissionService } from '../../../core/services/permission.service';
       }
 
       &.active {
-        background: rgba(59, 130, 246, 0.12);
-        color: #60a5fa;
-        border-color: rgba(59, 130, 246, 0.25);
+        background: rgba(212, 175, 55, 0.08);
+        color: #e6c86e;
+        border-color: rgba(212, 175, 55, 0.26);
 
         &::before {
           opacity: 1;
@@ -167,7 +167,7 @@ import { PermissionService } from '../../../core/services/permission.service';
         }
 
         .nav-icon {
-          color: #60a5fa;
+          color: #e6c86e;
         }
 
         .nav-label {
@@ -188,12 +188,12 @@ import { PermissionService } from '../../../core/services/permission.service';
     .sidebar-footer {
       margin-top: auto;
       padding-top: 14px;
-      border-top: 1px solid #1a2234;
+      border-top: 1px solid rgba(212, 175, 55, 0.14);
     }
 
     .portfolio-summary-card {
       background: #101624;
-      border: 1px solid #1e293b;
+      border: 1px solid rgba(212, 175, 55, 0.18);
       border-radius: 8px;
       padding: 12px;
     }

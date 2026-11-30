@@ -78,4 +78,9 @@ describe('NavbarComponent', () => {
 
     expect(authServiceSpy.logout).toHaveBeenCalledTimes(1);
   });
+
+  it('deve exibir o nome da aplicação como Aegis na barra superior', () => {
+    const titleEl = fixture.nativeElement.querySelector('.brand-title') as HTMLElement | null;
+    expect(titleEl?.textContent?.trim()).toBe('Aegis');
+  });
 });
