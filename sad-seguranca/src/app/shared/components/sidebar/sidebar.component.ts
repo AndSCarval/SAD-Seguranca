@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { ApplicationDataService } from '../../../core/services/application-data.service';
+import { PermissionService } from '../../../core/services/permission.service';
 
 @Component({
   selector: 'app-sidebar',
@@ -13,7 +14,7 @@ import { ApplicationDataService } from '../../../core/services/application-data.
 
       <nav class="sidebar-nav">
         <!-- 1. Dashboard -->
-        <a routerLink="/dashboard" routerLinkActive="active" class="nav-item">
+        <a *ngIf="canViewDashboard$ | async" routerLink="/dashboard" routerLinkActive="active" class="nav-item">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="3" width="7" height="9"></rect>
@@ -26,7 +27,7 @@ import { ApplicationDataService } from '../../../core/services/application-data.
         </a>
 
         <!-- 2. Simulação -->
-        <a routerLink="/simulation" routerLinkActive="active" class="nav-item">
+        <a *ngIf="canRunSimulation$ | async" routerLink="/simulation" routerLinkActive="active" class="nav-item">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="4" y1="21" x2="4" y2="14"></line>
@@ -44,7 +45,7 @@ import { ApplicationDataService } from '../../../core/services/application-data.
         </a>
 
         <!-- 3. Relatórios -->
-        <a routerLink="/reports" routerLinkActive="active" class="nav-item">
+        <a *ngIf="canViewReports$ | async" routerLink="/reports" routerLinkActive="active" class="nav-item">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -55,11 +56,24 @@ import { ApplicationDataService } from '../../../core/services/application-data.
           </div>
           <span class="nav-label">Relatórios e Decisão</span>
         </a>
+
+        <!-- 4. Gerenciar Usuários (CISO) -->
+        <a *ngIf="canManageUsers$ | async" routerLink="/users" routerLinkActive="active" class="nav-item">
+          <div class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+          </div>
+          <span class="nav-label">Gerenciar Usuários</span>
+        </a>
       </nav>
 
       <!-- Resumo da Carteira -->
       <div class="sidebar-footer" *ngIf="summary$ | async as summary">
-        <div class="portfolio-summary-card">
+        <div class="portfolio-summary-card sad-fade-in">
           <div class="summary-top">
             <span class="summary-title">CARTEIRA ATIVA</span>
             <span class="summary-badge">{{ summary.totalApplications }} apps</span>
@@ -109,6 +123,7 @@ import { ApplicationDataService } from '../../../core/services/application-data.
     }
 
     .nav-item {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 12px;
@@ -116,19 +131,40 @@ import { ApplicationDataService } from '../../../core/services/application-data.
       border-radius: 8px;
       color: #94a3b8;
       text-decoration: none;
-      transition: all 0.15s ease;
+      border: 1px solid transparent;
+      transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 160ms var(--sad-ease-standard);
       font-size: 0.85rem;
       font-weight: 500;
 
-      &:hover {
+      &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 7px;
+        bottom: 7px;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: #3b82f6;
+        opacity: 0;
+        transform: scaleY(0.5);
+        transition: opacity 180ms var(--sad-ease-standard), transform 180ms var(--sad-ease-standard);
+      }
+
+      &:hover:not(.active) {
         background: #131c2e;
         color: #f1f5f9;
+        transform: translateX(2px);
       }
 
       &.active {
         background: rgba(59, 130, 246, 0.12);
         color: #60a5fa;
-        border: 1px solid rgba(59, 130, 246, 0.25);
+        border-color: rgba(59, 130, 246, 0.25);
+
+        &::before {
+          opacity: 1;
+          transform: scaleY(1);
+        }
 
         .nav-icon {
           color: #60a5fa;
@@ -146,7 +182,7 @@ import { ApplicationDataService } from '../../../core/services/application-data.
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: color 0.15s;
+      transition: color 160ms ease, transform 160ms var(--sad-ease-standard);
     }
 
     .sidebar-footer {
@@ -216,5 +252,11 @@ import { ApplicationDataService } from '../../../core/services/application-data.
 })
 export class SidebarComponent {
   private appDataService = inject(ApplicationDataService);
+  private permissionService = inject(PermissionService);
+
   summary$ = this.appDataService.summary$;
+  canViewDashboard$ = this.permissionService.can$('DASHBOARD_VIEW');
+  canRunSimulation$ = this.permissionService.can$('SIMULATIONS_EXECUTE');
+  canViewReports$ = this.permissionService.can$('REPORTS_VIEW');
+  canManageUsers$ = this.permissionService.can$('USERS_MANAGE');
 }

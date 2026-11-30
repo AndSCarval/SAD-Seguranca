@@ -69,7 +69,7 @@ function passwordMatchValidator(): ValidatorFn {
   imports: [CommonModule, ReactiveFormsModule, RouterModule],
   template: `
     <div class="auth-wrapper">
-      <div class="auth-card">
+      <div class="auth-card sad-fade-slide-up">
         <!-- Cabeçalho Institucional -->
         <div class="brand-header">
           <div class="brand-icon">

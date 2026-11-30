@@ -13,7 +13,7 @@ import { AuthService } from '../../core/services/auth.service';
   imports: [CommonModule, FormsModule, RouterModule],
   template: `
     <div class="login-wrapper">
-      <div class="login-card">
+      <div class="login-card sad-fade-slide-up">
         <!-- Cabeçalho Institucional -->
         <div class="brand-header">
           <div class="brand-icon">

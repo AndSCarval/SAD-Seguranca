@@ -8,6 +8,7 @@ import br.com.sadseguranca.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,6 +37,7 @@ public class AuthController {
     }
 
     @GetMapping("/me")
+    @PreAuthorize("hasAnyRole('CISO', 'RISK_ANALYST', 'AUDITOR', 'SECURITY_OPERATOR')")
     public ResponseEntity<UserProfileDto> me() {
         return ResponseEntity.ok(authService.getCurrentUserProfile());
     }

@@ -1,0 +1,178 @@
+/* ==========================================================================
+   Camada compartilhada de microanimações e transições - SAD-Segurança
+   Durações discretas (150ms - 240ms) e suporte completo a prefers-reduced-motion.
+   ========================================================================== */
+
+:root {
+  --sad-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --sad-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --sad-duration-fast: 150ms;
+  --sad-duration-base: 200ms;
+  --sad-duration-smooth: 240ms;
+}
+
+@keyframes sad-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sad-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sad-fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sad-fade-slide-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes sad-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sad-modal-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+/* Transição nativa entre rotas principais preservando navbar e sidebar fixos */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: var(--sad-ease-standard);
+}
+
+::view-transition-old(sad-route-content) {
+  animation: sad-fade-slide-out 160ms var(--sad-ease-exit) both;
+}
+
+::view-transition-new(sad-route-content) {
+  animation: sad-fade-slide-up 210ms var(--sad-ease-standard) both;
+}
+
+@supports not (view-transition-name: none) {
+  .sad-route-view {
+    animation: sad-fade-slide-up var(--sad-duration-base) var(--sad-ease-standard) both;
+  }
+}
+
+/* Utilitários reutilizáveis de entrada e listas */
+.sad-fade-in {
+  animation: sad-fade-in var(--sad-duration-base) var(--sad-ease-standard) both;
+}
+
+.sad-fade-slide-up {
+  animation: sad-fade-slide-up var(--sad-duration-base) var(--sad-ease-standard) both;
+}
+
+.sad-table-reveal {
+  animation: sad-fade-in var(--sad-duration-smooth) var(--sad-ease-standard) both;
+}
+
+/* Modais (abertura e fechamento com fade + escala suave) */
+.sad-modal-backdrop {
+  animation: sad-fade-in 180ms var(--sad-ease-standard) both;
+}
+
+.sad-modal-backdrop.closing {
+  animation: sad-fade-out 150ms var(--sad-ease-exit) forwards;
+  pointer-events: none;
+}
+
+.sad-modal-panel {
+  animation: sad-modal-enter 200ms var(--sad-ease-standard) both;
+  will-change: opacity, transform;
+}
+
+.sad-modal-backdrop.closing .sad-modal-panel {
+  animation: sad-modal-exit 150ms var(--sad-ease-exit) forwards;
+}
+
+/* Feedback sutil e consistente em elementos interativos */
+button,
+a,
+input,
+select,
+textarea {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: var(--sad-duration-fast);
+  transition-timing-function: ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+:is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.7);
+  outline-offset: 2px;
+}
+
+@media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-old(sad-route-content),
+  ::view-transition-new(sad-route-content) {
+    animation: none !important;
+  }
+
+  button:not(:disabled):active {
+    transform: none !important;
+  }
+}

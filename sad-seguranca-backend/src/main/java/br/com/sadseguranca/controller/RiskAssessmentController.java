@@ -5,6 +5,7 @@ import br.com.sadseguranca.dto.RiskAssessmentDto;
 import br.com.sadseguranca.service.RiskAssessmentService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,6 +32,7 @@ public class RiskAssessmentController {
      * Avalia uma aplicação ativa identificada pelo applicationId informado na URI.
      */
     @PostMapping("/applications/{applicationId}")
+    @PreAuthorize("hasAnyRole('CISO', 'RISK_ANALYST')")
     public ResponseEntity<RiskAssessmentDto> evaluateByPath(@PathVariable UUID applicationId) {
         RiskAssessmentDto created = riskAssessmentService.evaluateApplication(applicationId);
         URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
@@ -44,6 +46,7 @@ public class RiskAssessmentController {
      * Avalia uma aplicação com payload contendo applicationId e opcionalmente o usuário avaliador.
      */
     @PostMapping
+    @PreAuthorize("hasAnyRole('CISO', 'RISK_ANALYST')")
     public ResponseEntity<RiskAssessmentDto> evaluateByBody(@Valid @RequestBody AssessmentRequest request) {
         RiskAssessmentDto created = riskAssessmentService.evaluateApplication(request.applicationId(), request.assessedBy());
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
@@ -57,6 +60,7 @@ public class RiskAssessmentController {
      * Busca uma avaliação de risco pelo seu ID.
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('CISO', 'RISK_ANALYST', 'AUDITOR')")
     public ResponseEntity<RiskAssessmentDto> findById(@PathVariable UUID id) {
         return ResponseEntity.ok(riskAssessmentService.findById(id));
     }
@@ -65,6 +69,7 @@ public class RiskAssessmentController {
      * Retorna o histórico de avaliações de risco de uma aplicação ativa.
      */
     @GetMapping("/applications/{applicationId}")
+    @PreAuthorize("hasAnyRole('CISO', 'RISK_ANALYST', 'AUDITOR')")
     public ResponseEntity<List<RiskAssessmentDto>> getHistoryByApplicationId(@PathVariable UUID applicationId) {
         return ResponseEntity.ok(riskAssessmentService.getHistoryByApplicationId(applicationId));
     }
@@ -73,6 +78,7 @@ public class RiskAssessmentController {
      * Retorna a avaliação de risco mais recente de uma aplicação ativa.
      */
     @GetMapping("/applications/{applicationId}/latest")
+    @PreAuthorize("hasAnyRole('CISO', 'RISK_ANALYST', 'AUDITOR', 'SECURITY_OPERATOR')")
     public ResponseEntity<RiskAssessmentDto> getLatestByApplicationId(@PathVariable UUID applicationId) {
         return ResponseEntity.ok(riskAssessmentService.getLatestByApplicationId(applicationId));
     }

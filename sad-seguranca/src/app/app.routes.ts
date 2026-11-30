@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
+import { permissionGuard } from './core/guards/permission.guard';
 import { LoginComponent } from './features/login/login.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
 import { SimulationComponent } from './features/simulation/simulation.component';
@@ -22,20 +23,26 @@ export const routes: Routes = [
   {
     path: 'dashboard',
     component: DashboardComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, permissionGuard('DASHBOARD_VIEW')],
     title: 'Dashboard Principal | SAD-Segurança'
   },
   {
     path: 'simulation',
     component: SimulationComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, permissionGuard('SIMULATIONS_EXECUTE')],
     title: 'Módulo de Simulação | SAD-Segurança'
   },
   {
     path: 'reports',
     component: ReportsComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, permissionGuard('REPORTS_VIEW')],
     title: 'Relatórios e Decisão | SAD-Segurança'
+  },
+  {
+    path: 'users',
+    loadComponent: () => import('./features/users/users.component').then(m => m.UsersComponent),
+    canActivate: [authGuard, permissionGuard('USERS_MANAGE')],
+    title: 'Gerenciar Usuários | SAD-Segurança'
   },
   {
     path: '',

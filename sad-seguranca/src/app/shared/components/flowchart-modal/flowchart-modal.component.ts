@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 @Component({
@@ -6,8 +6,8 @@ import { CommonModule } from '@angular/common';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="modal-backdrop" *ngIf="isOpen" (click)="closeModal()">
-      <div class="modal-container" (click)="$event.stopPropagation()">
+    <div class="modal-backdrop sad-modal-backdrop" [class.closing]="isClosing" *ngIf="isOpen" (click)="closeModal()">
+      <div class="modal-container sad-modal-panel" (click)="$event.stopPropagation()">
         <!-- Header -->
         <div class="modal-header">
           <div class="header-title-group">
@@ -405,10 +405,57 @@ import { CommonModule } from '@angular/common';
   `]
 })
 export class FlowchartModalComponent {
-  @Input() isOpen = false;
+  private readonly destroyRef = inject(DestroyRef);
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
+  private _isOpen = false;
+
+  isClosing = false;
+
+  @Input()
+  get isOpen(): boolean {
+    return this._isOpen;
+  }
+  set isOpen(value: boolean) {
+    if (value) {
+      this.clearCloseTimer();
+      this.isClosing = false;
+    }
+    this._isOpen = value;
+  }
+
   @Output() close = new EventEmitter<void>();
 
+  constructor() {
+    this.destroyRef.onDestroy(() => this.clearCloseTimer());
+  }
+
   closeModal(): void {
-    this.close.emit();
+    if (!this._isOpen || this.isClosing) {
+      return;
+    }
+
+    const reducedMotion = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reducedMotion) {
+      this.close.emit();
+      return;
+    }
+
+    this.isClosing = true;
+    this.clearCloseTimer();
+    this.closeTimer = setTimeout(() => {
+      this.isClosing = false;
+      this.closeTimer = null;
+      this.close.emit();
+    }, 150);
+  }
+
+  private clearCloseTimer(): void {
+    if (this.closeTimer !== null) {
+      clearTimeout(this.closeTimer);
+      this.closeTimer = null;
+    }
   }
 }

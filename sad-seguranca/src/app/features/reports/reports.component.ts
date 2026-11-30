@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ApplicationDataService } from '../../core/services/application-data.service';
+import { PermissionService } from '../../core/services/permission.service';
 import { ApplicationRisk, CriterionBreakdown, DataSensitivity, TriggeredRule } from '../../core/models/application-risk.model';
 import { PriorityBadgeComponent } from '../../shared/components/priority-badge/priority-badge.component';
 import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/cluster-badge.component';
@@ -20,7 +21,7 @@ export interface ActionPlanItem {
   standalone: true,
   imports: [CommonModule, FormsModule, PriorityBadgeComponent, ClusterBadgeComponent],
   template: `
-    <div class="reports-container">
+    <div class="reports-container sad-route-view">
       <!-- Cabeçalho (Oculto na impressão) -->
       <div class="page-header no-print">
         <div class="header-text">
@@ -28,7 +29,7 @@ export interface ActionPlanItem {
           <p class="header-sub">Documento operacional de priorização e registro da decisão de segurança.</p>
         </div>
         <div class="header-actions">
-          <button class="btn btn-secondary" (click)="printReport()">
+          <button *ngIf="canViewFullReports" class="btn btn-secondary" (click)="printReport()">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="6 9 6 2 18 2 18 9"></polyline>
               <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
@@ -37,6 +38,10 @@ export interface ActionPlanItem {
             <span>Imprimir / Exportar PDF</span>
           </button>
         </div>
+      </div>
+
+      <div class="limited-access-banner sad-fade-slide-up no-print" *ngIf="!canViewFullReports">
+        Visualização operacional resumida: a exportação de relatórios em PDF e o detalhamento completo de pesos e histórico são restritos aos perfis de gestão, risco e auditoria.
       </div>
 
       <!-- Barra de Seleção de Aplicação (Oculta na impressão) -->
@@ -50,7 +55,7 @@ export interface ActionPlanItem {
       </div>
 
       <!-- DOCUMENTO OPERACIONAL DE DECISÃO -->
-      <div class="report-document" *ngIf="currentApp">
+      <div class="report-document sad-fade-in" *ngIf="currentApp">
         <!-- SEÇÃO 1: RESUMO DA DECISÃO -->
         <section class="doc-section doc-header-block">
           <div class="header-main">
@@ -105,7 +110,7 @@ export interface ActionPlanItem {
         <section class="doc-section">
           <div class="section-title-row">
             <h3>1. Fatores Determinantes da Pontuação</h3>
-            <button class="text-btn no-print" (click)="toggleWeightsTable()">
+            <button *ngIf="canViewFullReports" class="text-btn no-print" (click)="toggleWeightsTable()">
               {{ showWeightsTable ? 'Ocultar tabela detalhada' : 'Exibir tabela de critérios e pesos' }}
             </button>
           </div>
@@ -204,7 +209,7 @@ export interface ActionPlanItem {
           </ng-template>
 
           <!-- Tabela Secundária de Pesos e Critérios -->
-          <div class="weights-table-container" *ngIf="showWeightsTable">
+          <div class="weights-table-container sad-fade-slide-up" *ngIf="canViewFullReports && showWeightsTable">
             <table class="simple-table" *ngIf="currentApp.criteriaBreakdown.length > 0; else noCriteriaBreakdown">
               <thead>
                 <tr>
@@ -319,6 +324,15 @@ export interface ActionPlanItem {
         color: #94a3b8;
         font-size: 0.85rem;
       }
+    }
+
+    .limited-access-banner {
+      background: rgba(59, 130, 246, 0.1);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      color: #93c5fd;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.82rem;
     }
 
     .header-actions {
@@ -892,7 +906,12 @@ export interface ActionPlanItem {
 })
 export class ReportsComponent implements OnInit {
   private appDataService = inject(ApplicationDataService);
+  private permissionService = inject(PermissionService);
   private route = inject(ActivatedRoute);
+
+  get canViewFullReports(): boolean {
+    return this.permissionService.canViewFullReports();
+  }
 
   applications: ApplicationRisk[] = [];
   selectedAppId = '';

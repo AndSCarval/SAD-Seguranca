@@ -1,8 +1,10 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApplicationDataService } from '../../core/services/application-data.service';
+import { PermissionService } from '../../core/services/permission.service';
 import { ApplicationRequest } from '../../core/models/api-contracts.model';
 import { ApplicationRisk, BusinessCriticality, DataSensitivity } from '../../core/models/application-risk.model';
 import { PriorityBadgeComponent } from '../../shared/components/priority-badge/priority-badge.component';
@@ -12,7 +14,7 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
   standalone: true,
   imports: [CommonModule, FormsModule, PriorityBadgeComponent],
   template: `
-    <div class="dashboard-container">
+    <div class="dashboard-container sad-route-view">
       <!-- Cabeçalho -->
       <div class="page-header">
         <div class="header-text">
@@ -20,8 +22,8 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
           <p class="header-sub">Visão consolidada da carteira e priorização de aplicações corporativas.</p>
         </div>
         <div class="header-actions">
-          <button class="btn btn-secondary" (click)="goToSimulation()">Simulação What-If</button>
-          <button class="btn btn-primary" (click)="goToReports()">Relatórios e Decisão</button>
+          <button *ngIf="canRunSimulation" class="btn btn-secondary" (click)="goToSimulation()">Simulação What-If</button>
+          <button *ngIf="canViewReports" class="btn btn-primary" (click)="goToReports()">Relatórios e Decisão</button>
         </div>
       </div>
 
@@ -122,16 +124,16 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
               <option value="UNASSESSED">Não avaliadas</option>
             </select>
 
-            <button class="btn btn-primary" (click)="openCreateModal()">+ Nova Aplicação</button>
+            <button *ngIf="canCreateApplication" class="btn btn-primary" (click)="openCreateModal()">+ Nova Aplicação</button>
           </div>
         </div>
 
-        <div class="feedback-banner" *ngIf="feedbackMessage" [ngClass]="'feedback-' + feedbackType">
+        <div class="feedback-banner sad-fade-slide-up" *ngIf="feedbackMessage" [ngClass]="'feedback-' + feedbackType">
           <span>{{ feedbackMessage }}</span>
           <button class="feedback-close" (click)="clearFeedback()" aria-label="Fechar aviso">✕</button>
         </div>
 
-        <div class="table-container">
+        <div class="table-container sad-table-reveal">
           <table class="data-table">
             <thead>
               <tr>
@@ -177,6 +179,7 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
                 <td style="text-align: right;">
                   <div class="table-actions">
                     <button
+                      *ngIf="canEvaluateRisk"
                       class="action-btn action-eval"
                       (click)="evaluateApp(app)"
                       [disabled]="busyAppId === app.id"
@@ -184,6 +187,7 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
                       {{ busyAppId === app.id && busyAction === 'evaluate' ? 'Avaliando...' : (app.rpiScore === null ? 'Avaliar' : 'Reavaliar') }}
                     </button>
                     <button
+                      *ngIf="canEditApplication"
                       class="action-btn"
                       (click)="openEditModal(app)"
                       [disabled]="busyAppId === app.id"
@@ -191,14 +195,15 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
                       Editar
                     </button>
                     <button
+                      *ngIf="canInactivateApplication"
                       class="action-btn action-danger"
                       (click)="inactivateApp(app)"
                       [disabled]="busyAppId === app.id"
                       title="Inativar aplicação da carteira ativa">
                       {{ busyAppId === app.id && busyAction === 'inactivate' ? 'Inativando...' : 'Inativar' }}
                     </button>
-                    <button class="action-btn" (click)="simulateApp(app)" [disabled]="busyAppId === app.id" title="Simular alterações">Simular</button>
-                    <button class="action-btn" (click)="viewDossier(app)" [disabled]="busyAppId === app.id" title="Ver relatório da decisão">Detalhes</button>
+                    <button *ngIf="canRunSimulation" class="action-btn" (click)="simulateApp(app)" [disabled]="busyAppId === app.id" title="Simular alterações">Simular</button>
+                    <button *ngIf="canViewReports" class="action-btn" (click)="viewDossier(app)" [disabled]="busyAppId === app.id" title="Ver relatório da decisão">Detalhes</button>
                   </div>
                 </td>
               </tr>
@@ -213,8 +218,8 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
       </section>
 
       <!-- MODAL ÚNICO DE CADASTRO E EDIÇÃO DE APLICAÇÃO -->
-      <div class="modal-backdrop" *ngIf="isFormModalOpen" (click)="onBackdropClick()">
-        <div class="modal-dialog" (click)="$event.stopPropagation()">
+      <div class="modal-backdrop sad-modal-backdrop" [class.closing]="isModalClosing" *ngIf="isFormModalOpen" (click)="onBackdropClick()">
+        <div class="modal-dialog sad-modal-panel" (click)="$event.stopPropagation()">
           <div class="modal-header">
             <div>
               <h2>{{ editingAppId ? 'Editar Aplicação' : 'Cadastrar Nova Aplicação' }}</h2>
@@ -356,10 +361,14 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
 
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="closeFormModal()" [disabled]="isSubmitting">Cancelar</button>
-            <button class="btn btn-secondary" (click)="submitForm(false)" [disabled]="isSubmitting">
+            <button
+              class="btn"
+              [ngClass]="canEvaluateRisk ? 'btn-secondary' : 'btn-primary'"
+              (click)="submitForm(false)"
+              [disabled]="isSubmitting">
               {{ isSubmitting && submittingMode === 'save' ? 'Salvando...' : 'Salvar Aplicação' }}
             </button>
-            <button class="btn btn-primary" (click)="submitForm(true)" [disabled]="isSubmitting">
+            <button *ngIf="canEvaluateRisk" class="btn btn-primary" (click)="submitForm(true)" [disabled]="isSubmitting">
               {{ isSubmitting && submittingMode === 'saveAndEvaluate' ? 'Salvando e avaliando...' : 'Salvar e Avaliar Risco' }}
             </button>
           </div>
@@ -439,9 +448,24 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
       display: flex;
       flex-direction: column;
       gap: 6px;
+      animation: sad-fade-slide-up var(--sad-duration-base) var(--sad-ease-standard) both;
+      transition: border-color 180ms ease, transform 180ms var(--sad-ease-standard);
+
+      &:nth-child(2) { animation-delay: 30ms; }
+      &:nth-child(3) { animation-delay: 60ms; }
+      &:nth-child(4) { animation-delay: 90ms; }
+
+      &:hover {
+        border-color: #243048;
+        transform: translateY(-1px);
+      }
 
       &.highlight-danger {
         border-color: rgba(239, 68, 68, 0.35);
+
+        &:hover {
+          border-color: rgba(239, 68, 68, 0.55);
+        }
       }
 
       .kpi-title {
@@ -560,6 +584,13 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
       display: flex;
       flex-direction: column;
       gap: 6px;
+      animation: sad-fade-slide-up var(--sad-duration-smooth) var(--sad-ease-standard) both;
+      transition: border-color 180ms ease, background-color 180ms ease;
+
+      &:hover {
+        border-color: #243048;
+        background: #11192a;
+      }
 
       .cluster-top-line {
         display: flex;
@@ -595,6 +626,7 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
         justify-content: space-between;
         font-size: 0.7rem;
         color: #64748b;
+        animation: sad-fade-slide-up 160ms var(--sad-ease-standard) both;
 
         strong {
           color: #cbd5e1;
@@ -979,7 +1011,10 @@ import { PriorityBadgeComponent } from '../../shared/components/priority-badge/p
 })
 export class DashboardComponent implements OnInit {
   private appDataService = inject(ApplicationDataService);
+  private permissionService = inject(PermissionService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
 
   applications: ApplicationRisk[] = [];
   summary$ = this.appDataService.summary$;
@@ -990,6 +1025,8 @@ export class DashboardComponent implements OnInit {
   showCentroids = false;
 
   isFormModalOpen = false;
+  isModalClosing = false;
+  private modalCloseTimer: ReturnType<typeof setTimeout> | null = null;
   editingAppId: string | null = null;
   formModel: ApplicationRequest = this.createEmptyForm();
   formErrorMessage = '';
@@ -1030,9 +1067,48 @@ export class DashboardComponent implements OnInit {
   legacyCategoryOption: string | null = null;
 
   ngOnInit(): void {
-    this.appDataService.applications$.subscribe(apps => {
-      this.applications = apps;
-    });
+    this.destroyRef.onDestroy(() => this.clearModalCloseTimer());
+
+    this.appDataService.applications$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(apps => {
+        this.applications = apps;
+      });
+
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(params => {
+        if (params.get('accessDenied') === 'true') {
+          this.setFeedback(
+            'warning',
+            'Seu perfil de acesso não possui permissão para acessar a funcionalidade solicitada.'
+          );
+        }
+      });
+  }
+
+  get canCreateApplication(): boolean {
+    return this.permissionService.canCreateApplication();
+  }
+
+  get canEditApplication(): boolean {
+    return this.permissionService.canEditApplication();
+  }
+
+  get canInactivateApplication(): boolean {
+    return this.permissionService.canInactivateApplication();
+  }
+
+  get canEvaluateRisk(): boolean {
+    return this.permissionService.canEvaluateRisk();
+  }
+
+  get canRunSimulation(): boolean {
+    return this.permissionService.canRunSimulation();
+  }
+
+  get canViewReports(): boolean {
+    return this.permissionService.canViewReports();
   }
 
   get filteredApplications(): ApplicationRisk[] {
@@ -1060,6 +1136,9 @@ export class DashboardComponent implements OnInit {
   }
 
   openCreateModal(): void {
+    if (!this.canCreateApplication) return;
+    this.clearModalCloseTimer();
+    this.isModalClosing = false;
     this.clearFeedback();
     this.editingAppId = null;
     this.legacyCategoryOption = null;
@@ -1069,6 +1148,9 @@ export class DashboardComponent implements OnInit {
   }
 
   openEditModal(app: ApplicationRisk): void {
+    if (!this.canEditApplication) return;
+    this.clearModalCloseTimer();
+    this.isModalClosing = false;
     this.clearFeedback();
     this.editingAppId = app.id;
     const currentCategory = (app.category ?? '').trim();
@@ -1093,20 +1175,56 @@ export class DashboardComponent implements OnInit {
   }
 
   onBackdropClick(): void {
-    if (!this.isSubmitting) {
+    if (!this.isSubmitting && !this.isModalClosing) {
       this.closeFormModal();
     }
   }
 
   closeFormModal(): void {
-    if (this.isSubmitting) return;
+    if (this.isSubmitting || !this.isFormModalOpen || this.isModalClosing) return;
+
+    if (this.prefersReducedMotion()) {
+      this.finishCloseFormModal();
+      return;
+    }
+
+    this.isModalClosing = true;
+    this.clearModalCloseTimer();
+    this.modalCloseTimer = setTimeout(() => {
+      this.finishCloseFormModal();
+    }, 150);
+  }
+
+  private finishCloseFormModal(): void {
+    this.clearModalCloseTimer();
+    this.isModalClosing = false;
     this.isFormModalOpen = false;
     this.editingAppId = null;
     this.legacyCategoryOption = null;
     this.formErrorMessage = '';
   }
 
+  private clearModalCloseTimer(): void {
+    if (this.modalCloseTimer !== null) {
+      clearTimeout(this.modalCloseTimer);
+      this.modalCloseTimer = null;
+    }
+  }
+
+  private prefersReducedMotion(): boolean {
+    return typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
   submitForm(evaluateAfterSave: boolean): void {
+    const isEditing = this.editingAppId !== null;
+    if ((isEditing && !this.canEditApplication) || (!isEditing && !this.canCreateApplication)) {
+      return;
+    }
+
+    const shouldEvaluate = evaluateAfterSave && this.canEvaluateRisk;
+
     const validationError = this.validateForm();
     if (validationError) {
       this.formErrorMessage = validationError;
@@ -1116,19 +1234,19 @@ export class DashboardComponent implements OnInit {
     this.formErrorMessage = '';
     this.clearFeedback();
     this.isSubmitting = true;
-    this.submittingMode = evaluateAfterSave ? 'saveAndEvaluate' : 'save';
+    this.submittingMode = shouldEvaluate ? 'saveAndEvaluate' : 'save';
 
-    const wasEditing = this.editingAppId !== null;
+    const wasEditing = isEditing;
     const targetAppId = this.editingAppId;
     const payload = this.buildPayload();
 
     const save$ = targetAppId
-      ? this.appDataService.saveApplication(targetAppId, payload, !evaluateAfterSave)
-      : this.appDataService.createApplication(payload, !evaluateAfterSave);
+      ? this.appDataService.saveApplication(targetAppId, payload, !shouldEvaluate)
+      : this.appDataService.createApplication(payload, !shouldEvaluate);
 
     save$.subscribe({
       next: savedApp => {
-        if (!evaluateAfterSave) {
+        if (!shouldEvaluate) {
           this.isSubmitting = false;
           this.submittingMode = null;
           this.isFormModalOpen = false;
@@ -1173,7 +1291,7 @@ export class DashboardComponent implements OnInit {
   }
 
   evaluateApp(app: ApplicationRisk): void {
-    if (this.busyAppId) return;
+    if (!this.canEvaluateRisk || this.busyAppId) return;
     this.clearFeedback();
     this.busyAppId = app.id;
     this.busyAction = 'evaluate';
@@ -1196,7 +1314,7 @@ export class DashboardComponent implements OnInit {
   }
 
   inactivateApp(app: ApplicationRisk): void {
-    if (this.busyAppId) return;
+    if (!this.canInactivateApplication || this.busyAppId) return;
     if (!confirm(`Deseja realmente inativar a aplicação "${app.name}" (${app.code})?`)) {
       return;
     }
@@ -1346,6 +1464,9 @@ export class DashboardComponent implements OnInit {
   }
 
   private extractApiError(err: any, fallback: string): string {
+    if (err?.status === 403) {
+      return 'Seu perfil não possui permissão para executar esta ação.';
+    }
     const details = err?.error?.details;
     if (Array.isArray(details) && details.length > 0) {
       return details.join(' • ');
@@ -1357,18 +1478,22 @@ export class DashboardComponent implements OnInit {
   }
 
   goToSimulation(): void {
+    if (!this.canRunSimulation) return;
     this.router.navigate(['/simulation']);
   }
 
   goToReports(): void {
+    if (!this.canViewReports) return;
     this.router.navigate(['/reports']);
   }
 
   simulateApp(app: ApplicationRisk): void {
+    if (!this.canRunSimulation) return;
     this.router.navigate(['/simulation'], { queryParams: { id: app.id } });
   }
 
   viewDossier(app: ApplicationRisk): void {
+    if (!this.canViewReports) return;
     this.router.navigate(['/reports'], { queryParams: { id: app.id } });
   }
 }

@@ -12,7 +12,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
   standalone: true,
   imports: [CommonModule, FormsModule, PriorityBadgeComponent, ClusterBadgeComponent],
   template: `
-    <div class="simulation-container">
+    <div class="simulation-container sad-route-view">
       <!-- Cabeçalho -->
       <div class="page-header">
         <div class="header-text">
@@ -36,7 +36,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
       </div>
 
       <!-- Layout de Duas Colunas -->
-      <div class="simulation-layout" *ngIf="baselineApp && simulatedApp">
+      <div class="simulation-layout sad-fade-in" *ngIf="baselineApp && simulatedApp">
         <!-- COLUNA 1: PARÂMETROS DA SIMULAÇÃO -->
         <div class="panel-box">
           <div class="panel-header">
@@ -387,6 +387,7 @@ import { ClusterBadgeComponent } from '../../shared/components/cluster-badge/clu
       display: flex;
       flex-direction: column;
       gap: 20px;
+      transition: border-color 180ms ease;
     }
 
     .panel-header {

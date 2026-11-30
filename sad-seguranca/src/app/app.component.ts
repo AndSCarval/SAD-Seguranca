@@ -14,12 +14,12 @@ import { AuthService } from './core/services/auth.service';
   template: `
     <div class="app-layout" [class.login-mode]="!showShell">
       <!-- Barra Superior -->
-      <app-navbar *ngIf="showShell"></app-navbar>
+      <app-navbar *ngIf="showShell" class="sad-fade-in"></app-navbar>
 
       <!-- Corpo Principal -->
       <div class="main-container">
         <!-- Barra Lateral de Navegação -->
-        <app-sidebar *ngIf="showShell"></app-sidebar>
+        <app-sidebar *ngIf="showShell" class="sad-fade-in"></app-sidebar>
 
         <!-- Área de Conteúdo da Rota -->
         <main class="content-area" [class.full-width]="!showShell">
@@ -49,11 +49,13 @@ import { AuthService } from './core/services/auth.service';
       max-width: 1400px;
       margin: 0 auto;
       width: 100%;
+      view-transition-name: sad-route-content;
 
       &.full-width {
         max-width: 100%;
         margin: 0;
         padding: 0;
+        view-transition-name: none;
       }
     }
 
