@@ -7,11 +7,14 @@ import br.com.sadseguranca.enums.DataSensitivity;
 import br.com.sadseguranca.exception.BusinessException;
 import br.com.sadseguranca.exception.GlobalExceptionHandler;
 import br.com.sadseguranca.exception.ResourceNotFoundException;
+import br.com.sadseguranca.security.CustomUserDetailsService;
+import br.com.sadseguranca.security.JwtService;
 import br.com.sadseguranca.service.ApplicationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
@@ -39,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ApplicationController.class)
+@AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandler.class)
 class ApplicationControllerTest {
 
@@ -50,6 +54,12 @@ class ApplicationControllerTest {
 
     @MockBean
     private ApplicationService applicationService;
+
+    @MockBean
+    private JwtService jwtService;
+
+    @MockBean
+    private CustomUserDetailsService customUserDetailsService;
 
     @Test
     @DisplayName("GET /api/applications deve retornar 200 OK e lista de aplicações")

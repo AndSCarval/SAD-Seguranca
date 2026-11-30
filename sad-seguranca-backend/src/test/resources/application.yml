@@ -3,3 +3,7 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/sad_seguranca}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:postgres}
+
+jwt:
+  secret: ${JWT_SECRET:test-only-placeholder-key-for-automated-tests-32b}
+  expiration-ms: ${JWT_EXPIRATION_MS:3600000}

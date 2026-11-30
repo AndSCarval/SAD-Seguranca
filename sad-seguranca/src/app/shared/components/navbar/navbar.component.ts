@@ -1,7 +1,10 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { AuthService } from '../../../core/services/auth.service';
 import { ApplicationDataService } from '../../../core/services/application-data.service';
+import { UserProfile } from '../../../core/models/user-session.model';
 
 @Component({
   selector: 'app-navbar',
@@ -39,7 +42,7 @@ import { ApplicationDataService } from '../../../core/services/application-data.
         </button>
 
         <!-- Informações do Usuário -->
-        <div class="user-pill" *ngIf="user">
+        <div class="user-pill" *ngIf="user$ | async as user">
           <div class="avatar">{{ user.avatarInitials }}</div>
           <div class="user-info">
             <span class="user-name">{{ user.name }}</span>
@@ -224,13 +227,15 @@ import { ApplicationDataService } from '../../../core/services/application-data.
   `]
 })
 export class NavbarComponent {
+  readonly user$: Observable<UserProfile | null>;
+
   constructor(
     private authService: AuthService,
     private appDataService: ApplicationDataService
-  ) {}
-
-  get user() {
-    return this.authService.getCurrentUser();
+  ) {
+    this.user$ = this.authService.session$.pipe(
+      map(session => session?.user ?? null)
+    );
   }
 
   logout(): void {

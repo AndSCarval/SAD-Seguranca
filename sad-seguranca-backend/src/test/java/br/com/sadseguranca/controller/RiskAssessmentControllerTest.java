@@ -7,11 +7,14 @@ import br.com.sadseguranca.dto.RiskAssessmentDto;
 import br.com.sadseguranca.enums.PriorityLevel;
 import br.com.sadseguranca.exception.GlobalExceptionHandler;
 import br.com.sadseguranca.exception.ResourceNotFoundException;
+import br.com.sadseguranca.security.CustomUserDetailsService;
+import br.com.sadseguranca.security.JwtService;
 import br.com.sadseguranca.service.RiskAssessmentService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
@@ -35,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(RiskAssessmentController.class)
+@AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandler.class)
 class RiskAssessmentControllerTest {
 
@@ -46,6 +50,12 @@ class RiskAssessmentControllerTest {
 
     @MockBean
     private RiskAssessmentService riskAssessmentService;
+
+    @MockBean
+    private JwtService jwtService;
+
+    @MockBean
+    private CustomUserDetailsService customUserDetailsService;
 
     @Test
     @DisplayName("POST /api/assessments/applications/{applicationId} deve retornar 201 CREATED com header Location")

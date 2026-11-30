@@ -1,17 +1,18 @@
-import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, forkJoin, of } from 'rxjs';
-import { switchMap, map, catchError } from 'rxjs/operators';
+import { Injectable, OnDestroy } from '@angular/core';
+import { BehaviorSubject, EMPTY, Observable, Subscription, forkJoin, of } from 'rxjs';
+import { switchMap, map, catchError, distinctUntilChanged } from 'rxjs/operators';
 import { ApplicationRisk, CriterionBreakdown, TriggeredRule, PriorityLevel } from '../models/application-risk.model';
 import { ClusterProfile, StatisticalSummary } from '../models/analytics.model';
 import { AnalyticsEngineService } from './analytics-engine.service';
 import { DecisionSupportService } from './decision-support.service';
 import { ApplicationApiService } from './application-api.service';
+import { AuthService } from './auth.service';
 import { ApplicationRequest, ApplicationResponse, AssessmentRuleResponse, RiskAssessmentResponse } from '../models/api-contracts.model';
 
 @Injectable({
   providedIn: 'root'
 })
-export class ApplicationDataService {
+export class ApplicationDataService implements OnDestroy {
 
   private applicationsSubject = new BehaviorSubject<ApplicationRisk[]>([]);
   public applications$: Observable<ApplicationRisk[]> = this.applicationsSubject.asObservable();
@@ -25,6 +26,9 @@ export class ApplicationDataService {
   private summarySubject = new BehaviorSubject<StatisticalSummary | null>(null);
   public summary$: Observable<StatisticalSummary | null> = this.summarySubject.asObservable();
 
+  private readonly authSessionSubscription: Subscription;
+  private currentSessionKey: string | null = null;
+
   private readonly clusterNames = [
     'Perfil Perimetral Crítico',
     'Perfil Governança & LGPD',
@@ -35,12 +39,44 @@ export class ApplicationDataService {
   constructor(
     private analyticsEngine: AnalyticsEngineService,
     private decisionSupport: DecisionSupportService,
-    private applicationApi: ApplicationApiService
+    private applicationApi: ApplicationApiService,
+    private authService: AuthService
   ) {
-    this.initializePortfolio();
+    this.authSessionSubscription = this.authService.session$
+      .pipe(
+        map(session => (session && this.authService.isAuthenticated()
+          ? `${session.user.id}:${session.token}`
+          : null)),
+        distinctUntilChanged(),
+        switchMap(sessionKey => {
+          this.currentSessionKey = sessionKey;
+          this.clearPortfolioState();
+
+          if (!sessionKey) {
+            return EMPTY;
+          }
+
+          return this.reloadPortfolio().pipe(
+            catchError(err => {
+              console.error('Falha ao carregar carteira de aplicações', err);
+              return EMPTY;
+            })
+          );
+        })
+      )
+      .subscribe();
+  }
+
+  ngOnDestroy(): void {
+    this.authSessionSubscription.unsubscribe();
   }
 
   public initializePortfolio(): void {
+    if (!this.authService.isAuthenticated()) {
+      this.clearPortfolioState();
+      return;
+    }
+
     this.reloadPortfolio().subscribe({
       error: err => console.error('Falha ao carregar carteira de aplicações', err)
     });
@@ -51,6 +87,8 @@ export class ApplicationDataService {
    * recalcula clusters K-Means e atualiza os BehaviorSubjects reativos.
    */
   public reloadPortfolio(): Observable<ApplicationRisk[]> {
+    const sessionKeyAtStart = this.currentSessionKey;
+
     return this.applicationApi.listActive().pipe(
       switchMap(appResponses => {
         if (appResponses.length === 0) {
@@ -93,6 +131,10 @@ export class ApplicationDataService {
         );
       }),
       map(({ apps, centroids }) => {
+        if (this.currentSessionKey !== sessionKeyAtStart || this.currentSessionKey === null) {
+          return [] as ApplicationRisk[];
+        }
+
         // Apps avaliadas ordenadas por RPI desc; não avaliadas no final
         const assessed = apps
           .filter(a => a.rpiScore !== null)
@@ -106,6 +148,13 @@ export class ApplicationDataService {
         return sorted;
       })
     );
+  }
+
+  private clearPortfolioState(): void {
+    this.applicationsSubject.next([]);
+    this.centroidsSubject.next([]);
+    this.clusterProfilesSubject.next([]);
+    this.summarySubject.next(null);
   }
 
   /**

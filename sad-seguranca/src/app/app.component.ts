@@ -1,26 +1,28 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule, NavigationEnd } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs/operators';
 import { NavbarComponent } from './shared/components/navbar/navbar.component';
 import { SidebarComponent } from './shared/components/sidebar/sidebar.component';
+import { AuthService } from './core/services/auth.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
   imports: [CommonModule, RouterModule, NavbarComponent, SidebarComponent],
   template: `
-    <div class="app-layout" [class.login-mode]="isLoginPage">
+    <div class="app-layout" [class.login-mode]="!showShell">
       <!-- Barra Superior -->
-      <app-navbar *ngIf="!isLoginPage"></app-navbar>
+      <app-navbar *ngIf="showShell"></app-navbar>
 
       <!-- Corpo Principal -->
       <div class="main-container">
         <!-- Barra Lateral de Navegação -->
-        <app-sidebar *ngIf="!isLoginPage"></app-sidebar>
+        <app-sidebar *ngIf="showShell"></app-sidebar>
 
         <!-- Área de Conteúdo da Rota -->
-        <main class="content-area" [class.full-width]="isLoginPage">
+        <main class="content-area" [class.full-width]="!showShell">
           <router-outlet></router-outlet>
         </main>
       </div>
@@ -61,15 +63,35 @@ import { SidebarComponent } from './shared/components/sidebar/sidebar.component'
   `]
 })
 export class AppComponent implements OnInit {
-  isLoginPage = false;
+  private readonly router = inject(Router);
+  private readonly authService = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  constructor(private router: Router) {}
+  isLoginPage = this.isAuthRoute(this.router.url);
+  isAuthenticated = this.authService.isAuthenticated();
+
+  get showShell(): boolean {
+    return this.isAuthenticated && !this.isLoginPage;
+  }
 
   ngOnInit(): void {
     this.router.events
-      .pipe(filter(event => event instanceof NavigationEnd))
-      .subscribe((event: any) => {
-        this.isLoginPage = event.urlAfterRedirects.includes('/login');
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(event => {
+        this.isLoginPage = this.isAuthRoute(event.urlAfterRedirects);
       });
+
+    this.authService.session$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(session => {
+        this.isAuthenticated = session !== null && this.authService.isAuthenticated();
+      });
+  }
+
+  private isAuthRoute(url: string): boolean {
+    return url.startsWith('/login') || url.startsWith('/register');
   }
 }

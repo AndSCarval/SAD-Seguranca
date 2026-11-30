@@ -1,14 +1,16 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
-import { UserProfile } from '../../core/models/user-session.model';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   template: `
     <div class="login-wrapper">
       <div class="login-card">
@@ -23,6 +25,16 @@ import { UserProfile } from '../../core/models/user-session.model';
           <p class="subtitle">Sistema de Apoio à Decisão para Priorização de Riscos</p>
         </div>
 
+        <!-- Confirmação de Cadastro -->
+        <div class="alert-message success-message" *ngIf="successMessage">
+          {{ successMessage }}
+        </div>
+
+        <!-- Aviso de Sessão Expirada -->
+        <div class="alert-message session-warning" *ngIf="sessionMessage">
+          {{ sessionMessage }}
+        </div>
+
         <!-- Mensagem de Validação / Erro -->
         <div class="alert-message" *ngIf="errorMessage">
           {{ errorMessage }}
@@ -32,12 +44,14 @@ import { UserProfile } from '../../core/models/user-session.model';
         <form (ngSubmit)="onLogin()" class="login-form">
           <div class="form-group">
             <label for="email">E-mail Corporativo</label>
-            <input 
-              type="email" 
-              id="email" 
-              name="email" 
-              [(ngModel)]="email" 
-              required 
+            <input
+              type="email"
+              id="email"
+              name="email"
+              [(ngModel)]="email"
+              [disabled]="isLoading"
+              required
+              autocomplete="email"
               placeholder="seu.email@organizacao.com.br"
               class="form-input"
             />
@@ -45,36 +59,22 @@ import { UserProfile } from '../../core/models/user-session.model';
 
           <div class="form-group">
             <label for="password">Senha</label>
-            <input 
-              type="password" 
-              id="password" 
-              name="password" 
-              [(ngModel)]="password" 
-              required 
+            <input
+              type="password"
+              id="password"
+              name="password"
+              [(ngModel)]="password"
+              [disabled]="isLoading"
+              required
+              autocomplete="current-password"
               placeholder="••••••••••••"
               class="form-input"
             />
           </div>
 
-          <!-- Acesso Rápido para Avaliação -->
-          <div class="quick-access">
-            <span class="quick-access-label">Preenchimento rápido:</span>
-            <div class="quick-chips">
-              <button 
-                type="button" 
-                class="chip-btn" 
-                *ngFor="let p of mockPersonas"
-                [class.active]="selectedPersona.id === p.id"
-                (click)="selectPersona(p)"
-              >
-                {{ p.role }}
-              </button>
-            </div>
-          </div>
-
-          <button type="submit" class="submit-btn">
-            <span>Acessar Plataforma</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button type="submit" class="submit-btn" [disabled]="isLoading">
+            <span>{{ isLoading ? 'Autenticando...' : 'Acessar Plataforma' }}</span>
+            <svg *ngIf="!isLoading" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="5" y1="12" x2="19" y2="12"></line>
               <polyline points="12 5 19 12 12 19"></polyline>
             </svg>
@@ -82,7 +82,11 @@ import { UserProfile } from '../../core/models/user-session.model';
         </form>
 
         <div class="card-footer">
-          <span>Ambiente Seguro • SAD-Segurança</span>
+          <p class="auth-switch">
+            Não tem uma conta?
+            <a routerLink="/register" class="auth-link">Cadastre-se</a>
+          </p>
+          <span class="footer-note">Ambiente Seguro • SAD-Segurança</span>
         </div>
       </div>
     </div>
@@ -146,6 +150,18 @@ import { UserProfile } from '../../core/models/user-session.model';
       border-radius: 6px;
       font-size: 0.8rem;
       margin-bottom: 18px;
+
+      &.session-warning {
+        background: rgba(245, 158, 11, 0.12);
+        border-color: rgba(245, 158, 11, 0.35);
+        color: #fbbf24;
+      }
+
+      &.success-message {
+        background: rgba(16, 185, 129, 0.12);
+        border-color: rgba(16, 185, 129, 0.35);
+        color: #34d399;
+      }
     }
 
     .login-form {
@@ -180,50 +196,13 @@ import { UserProfile } from '../../core/models/user-session.model';
           box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
         }
 
+        &:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
         &::placeholder {
           color: #475569;
-        }
-      }
-    }
-
-    .quick-access {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding-top: 4px;
-
-      .quick-access-label {
-        font-size: 0.7rem;
-        color: #64748b;
-        font-weight: 500;
-      }
-
-      .quick-chips {
-        display: flex;
-        gap: 6px;
-
-        .chip-btn {
-          flex: 1;
-          background: #131c2e;
-          border: 1px solid #243048;
-          color: #94a3b8;
-          padding: 6px 8px;
-          border-radius: 4px;
-          font-size: 0.72rem;
-          font-weight: 600;
-          cursor: pointer;
-          transition: all 0.15s ease;
-
-          &:hover {
-            color: #f1f5f9;
-            background: #1a253c;
-          }
-
-          &.active {
-            background: rgba(59, 130, 246, 0.15);
-            border-color: #3b82f6;
-            color: #60a5fa;
-          }
         }
       }
     }
@@ -244,8 +223,13 @@ import { UserProfile } from '../../core/models/user-session.model';
       gap: 8px;
       transition: background 0.15s ease;
 
-      &:hover {
+      &:hover:not(:disabled) {
         background: #1d4ed8;
+      }
+
+      &:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
       }
     }
 
@@ -254,39 +238,130 @@ import { UserProfile } from '../../core/models/user-session.model';
       margin-top: 24px;
       padding-top: 18px;
       border-top: 1px solid #1a2234;
-      font-size: 0.72rem;
-      color: #475569;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+
+      .auth-switch {
+        margin: 0;
+        font-size: 0.82rem;
+        color: #94a3b8;
+      }
+
+      .auth-link {
+        color: #60a5fa;
+        font-weight: 600;
+        text-decoration: none;
+        margin-left: 4px;
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+
+      .footer-note {
+        font-size: 0.72rem;
+        color: #475569;
+      }
     }
   `]
 })
-export class LoginComponent {
-  private authService = inject(AuthService);
-  private router = inject(Router);
+export class LoginComponent implements OnInit {
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
-  mockPersonas = this.authService.mockPersonas;
-  selectedPersona: UserProfile = this.mockPersonas[0];
-  email = this.selectedPersona.email;
-  password = '••••••••••••';
+  email = '';
+  password = '';
   errorMessage = '';
+  sessionMessage = '';
+  successMessage = '';
+  isLoading = false;
+  private returnUrl = '/dashboard';
 
-  selectPersona(persona: UserProfile): void {
-    this.selectedPersona = persona;
-    this.email = persona.email;
-    this.errorMessage = '';
+  ngOnInit(): void {
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(params => {
+        if (params.get('reason') === 'session_expired') {
+          this.sessionMessage = 'Sua sessão expirou. Faça login novamente para continuar.';
+        } else {
+          this.sessionMessage = '';
+        }
+
+        if (params.get('registered') === 'true') {
+          this.successMessage = 'Conta criada com sucesso! Faça login para acessar a plataforma.';
+        } else {
+          this.successMessage = '';
+        }
+
+        const prefilledEmail = params.get('email')?.trim();
+        if (prefilledEmail && !this.email) {
+          this.email = prefilledEmail;
+        }
+
+        this.returnUrl = this.resolveSafeReturnUrl(params.get('returnUrl'));
+      });
   }
 
   onLogin(): void {
-    if (!this.email || !this.password) {
-      this.errorMessage = 'Por favor, preencha todos os campos.';
+    if (this.isLoading) {
       return;
     }
 
-    if (this.selectedPersona && this.email === this.selectedPersona.email) {
-      this.authService.loginWithPersona(this.selectedPersona);
-    } else {
-      this.authService.login(this.email, this.password);
+    this.errorMessage = '';
+    this.sessionMessage = '';
+    this.successMessage = '';
+
+    const trimmedEmail = this.email.trim();
+    if (!trimmedEmail || !this.password) {
+      this.errorMessage = 'Por favor, informe e-mail e senha.';
+      return;
     }
 
-    this.router.navigate(['/dashboard']);
+    this.isLoading = true;
+    this.authService
+      .login(trimmedEmail, this.password)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isLoading = false;
+        })
+      )
+      .subscribe({
+        next: () => {
+          this.router.navigateByUrl(this.returnUrl);
+        },
+        error: (err: unknown) => {
+          this.errorMessage = this.resolveLoginErrorMessage(err);
+        }
+      });
+  }
+
+  private resolveSafeReturnUrl(rawUrl: string | null): string {
+    if (!rawUrl || !rawUrl.startsWith('/') || rawUrl.startsWith('//') || rawUrl.startsWith('/login')) {
+      return '/dashboard';
+    }
+    return rawUrl;
+  }
+
+  private resolveLoginErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 401) {
+        return 'E-mail ou senha incorretos.';
+      }
+      if (error.status === 403) {
+        return 'Usuário inativo ou acesso negado.';
+      }
+      if (error.status === 400) {
+        return 'Dados inválidos. Verifique o e-mail e a senha informados.';
+      }
+      if (error.status === 0) {
+        return 'Não foi possível conectar ao servidor. Verifique se o backend está disponível e tente novamente.';
+      }
+    }
+
+    return 'Erro inesperado ao autenticar. Tente novamente em instantes.';
   }
 }

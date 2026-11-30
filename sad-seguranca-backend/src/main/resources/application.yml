@@ -32,3 +32,7 @@ logging:
     br.com.sadseguranca: INFO
     org.flywaydb: INFO
     org.hibernate.SQL: INFO
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-ms: ${JWT_EXPIRATION_MS:28800000}

@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
+import { guestGuard } from './core/guards/guest.guard';
 import { LoginComponent } from './features/login/login.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
 import { SimulationComponent } from './features/simulation/simulation.component';
@@ -9,7 +10,14 @@ export const routes: Routes = [
   {
     path: 'login',
     component: LoginComponent,
+    canActivate: [guestGuard],
     title: 'Login Corporativo | SAD-Segurança'
+  },
+  {
+    path: 'register',
+    loadComponent: () => import('./features/register/register.component').then(m => m.RegisterComponent),
+    canActivate: [guestGuard],
+    title: 'Criar Conta | SAD-Segurança'
   },
   {
     path: 'dashboard',

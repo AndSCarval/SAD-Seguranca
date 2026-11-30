@@ -189,13 +189,15 @@ CORS configurado para aceitar o frontend em `http://localhost:4200`.
 
 ### Variáveis de Ambiente
 
-| Variável | Descrição | Valor Padrão (Testes) |
+| Variável | Descrição | Valor Padrão |
 | :--- | :--- | :--- |
 | `DB_URL` | URL JDBC do PostgreSQL | `jdbc:postgresql://localhost:5432/sad_seguranca` |
-| `DB_USERNAME` | Usuário do banco de dados |
-| `DB_PASSWORD` | Senha do banco de dados |
+| `DB_USERNAME` | Usuário do banco de dados | `postgres` (em `src/test`) |
+| `DB_PASSWORD` | Senha do banco de dados | `postgres` (em `src/test`) |
+| `JWT_SECRET` | Chave secreta para assinatura HMAC-SHA256 dos tokens JWT (obrigatória; mínimo de 32 bytes/caracteres em UTF-8) | *Obrigatória em runtime* (placeholder de teste em `src/test`) |
+| `JWT_EXPIRATION_MS` | Tempo de expiração do token JWT em milissegundos (opcional) | `28800000` (8 horas; `3600000` em `src/test`) |
 
-*(No ambiente principal em `application.yml`, `DB_USERNAME` e `DB_PASSWORD` são lidos das variáveis de ambiente).*
+*(No ambiente principal em `application.yml`, `DB_USERNAME`, `DB_PASSWORD` e `JWT_SECRET` são obrigatórias e lidas exclusivamente das variáveis de ambiente; a ausência de `JWT_SECRET` ou o uso de uma chave inferior a 32 bytes impede a inicialização da aplicação).*
 
 ### Passo a Passo
 
@@ -209,6 +211,8 @@ CORS configurado para aceitar o frontend em `http://localhost:4200`.
    $env:DB_URL="jdbc:postgresql://localhost:5432/sad_seguranca"
    $env:DB_USERNAME="postgres"
    $env:DB_PASSWORD="sua_senha_aqui"
+   $env:JWT_SECRET="defina-uma-chave-secreta-com-pelo-menos-32-bytes"
+   $env:JWT_EXPIRATION_MS="28800000"
    ```
 
 3. **Executar os testes automatizados** (unitários, controllers e integração com Flyway/PostgreSQL):
@@ -225,3 +229,54 @@ CORS configurado para aceitar o frontend em `http://localhost:4200`.
    ```bash
    curl http://localhost:8080/api/health
    ```
+
+### Seed de Usuários Iniciais (Perfis `local` e `dev`)
+
+Para facilitar o uso em desenvolvimento local sem incluir senhas fixas em código ou migrations, a aplicação possui o inicializador idempotente `LocalUserSeeder`, executado **exclusivamente** quando o perfil Spring `local` ou `dev` é ativado explicitamente. Por padrão, nenhum perfil de seed é ativado (`spring.profiles.active` não é definido automaticamente), mantendo o seed desativado em produção e nos demais ambientes.
+
+#### Regras de funcionamento
+- Cria até 4 usuários iniciais, um para cada `UserRole` (`CISO`, `RISK_ANALYST`, `AUDITOR`, `SECURITY_OPERATOR`).
+- Todas as senhas são codificadas exclusivamente com **BCrypt** (`PasswordEncoder`).
+- A verificação de existência é feita por e-mail (`findByEmailIgnoreCase`), garantindo **idempotência** (usuários existentes não são duplicados nem sobrescritos).
+- Se alguma variável obrigatória de um perfil estiver ausente ou vazia, um aviso (`WARN`) é registrado no log e apenas aquele perfil é ignorado, sem uso de senhas padrão.
+
+#### Variáveis de Ambiente do Seed
+
+| Perfil (`UserRole`) | Variável de Nome | Variável de E-mail | Variável de Senha |
+| :--- | :--- | :--- | :--- |
+| `CISO` | `SEED_CISO_NAME` | `SEED_CISO_EMAIL` | `SEED_CISO_PASSWORD` |
+| `RISK_ANALYST` | `SEED_RISK_ANALYST_NAME` | `SEED_RISK_ANALYST_EMAIL` | `SEED_RISK_ANALYST_PASSWORD` |
+| `AUDITOR` | `SEED_AUDITOR_NAME` | `SEED_AUDITOR_EMAIL` | `SEED_AUDITOR_PASSWORD` |
+| `SECURITY_OPERATOR` | `SEED_SECURITY_OPERATOR_NAME` | `SEED_SECURITY_OPERATOR_EMAIL` | `SEED_SECURITY_OPERATOR_PASSWORD` |
+
+*(Nenhuma variável de seed possui valor padrão no código ou no `application.yml`.)*
+
+#### Exemplo de ativação em desenvolvimento local (PowerShell, valores fictícios)
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE="local"
+
+$env:SEED_CISO_NAME="CISO Exemplo"
+$env:SEED_CISO_EMAIL="ciso.local@exemplo.local"
+$env:SEED_CISO_PASSWORD="troque-por-uma-senha-forte-ciso"
+
+$env:SEED_RISK_ANALYST_NAME="Analista de Risco Exemplo"
+$env:SEED_RISK_ANALYST_EMAIL="analista.local@exemplo.local"
+$env:SEED_RISK_ANALYST_PASSWORD="troque-por-uma-senha-forte-analista"
+
+$env:SEED_AUDITOR_NAME="Auditor Exemplo"
+$env:SEED_AUDITOR_EMAIL="auditor.local@exemplo.local"
+$env:SEED_AUDITOR_PASSWORD="troque-por-uma-senha-forte-auditor"
+
+$env:SEED_SECURITY_OPERATOR_NAME="Operador de Seguranca Exemplo"
+$env:SEED_SECURITY_OPERATOR_EMAIL="operador.local@exemplo.local"
+$env:SEED_SECURITY_OPERATOR_PASSWORD="troque-por-uma-senha-forte-operador"
+
+mvn spring-boot:run
+```
+
+Alternativamente, o perfil pode ser informado diretamente na linha de comando:
+
+```powershell
+mvn spring-boot:run "-Dspring-boot.run.profiles=local"
+```
